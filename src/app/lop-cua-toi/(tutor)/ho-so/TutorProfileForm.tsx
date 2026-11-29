@@ -7,6 +7,7 @@ import { CARD_STYLE, FIELD_STYLE, callApi, useNotify } from "@/components/tutor/
 import { CITY_MAX, CREDENTIAL_MAX, DISTRICT_MAX, MODE_LABEL, TEACHING_MODES, priceText as fmtPrice, type TeachingMode, type TutorTeaching } from "@/lib/tutorArea";
 import { featureOn } from "@/lib/features";
 import { isValidCover, parseIntroVideoInput } from "@/lib/tutorSearchMedia"; // hàm thuần, không kéo Prisma vào gói trình duyệt
+import { DropZone } from "@/components/DropZone";
 
 const BIO_MAX = 2000, SUBJECTS_MAX = 10, SUBJECT_LEN = 50;
 const COVER_FILE_MAX_BYTES = 10 * 1024 * 1024; // tệp ảnh bìa gốc tối đa 10 MB (trước khi thu nhỏ)
@@ -150,6 +151,8 @@ export default function TutorProfileForm({ initialBio, initialSubjects, initialC
 
   return (
     <div ref={rootRef} className="space-y-5">
+      {/* Kéo thả ảnh vào thẻ = bấm "Chọn ảnh": cùng đi qua onFile (kiểm là ảnh, thu nhỏ, lưu). */}
+      <DropZone onFiles={fs => { if (fs[0]) void onFile(fs[0]); }} disabled={avatarBusy} className="rounded-xl">
       <section className="rounded-xl p-5 flex items-center gap-4" style={CARD_STYLE} aria-labelledby="h-avatar">
         {avatar
           // eslint-disable-next-line @next/next/no-img-element
@@ -157,11 +160,12 @@ export default function TutorProfileForm({ initialBio, initialSubjects, initialC
           : <div className="w-20 h-20 rounded-full flex items-center justify-center text-xl" style={{ background: "var(--kin-nen-nhan)", color: "var(--kin-chu-phu)" }} aria-hidden>?</div>}
         <div>
           <h2 id="h-avatar" className="font-bold" style={{ color: "var(--kin-chu-chinh)" }}>Ảnh đại diện</h2>
-          <p className="text-xs mb-2" style={{ color: "var(--kin-chu-phu)" }}>Ảnh vuông, hiện trên hồ sơ công khai của bạn.</p>
+          <p className="text-xs mb-2" style={{ color: "var(--kin-chu-phu)" }}>Ảnh vuông, hiện trên hồ sơ công khai của bạn. Bấm “Chọn ảnh” hoặc kéo thả ảnh vào đây.</p>
           <input ref={fileRef} id="avatar-file" type="file" accept="image/*" className="sr-only" onChange={e => onFile(e.target.files?.[0])} />
           <KinButton variant="secondary" loading={avatarBusy} onClick={() => fileRef.current?.click()}>Chọn ảnh</KinButton>
         </div>
       </section>
+      </DropZone>
 
       {/* BU-06b: ảnh bìa + video giới thiệu trên hồ sơ công khai. Tự khai, KiN không kiểm nội dung → nhắc rõ KHÔNG đăng ảnh/video có học sinh (trẻ em). */}
       <section className="rounded-xl p-5 space-y-4" style={CARD_STYLE} aria-labelledby="h-bia">
@@ -171,7 +175,8 @@ export default function TutorProfileForm({ initialBio, initialSubjects, initialC
           <p className="text-sm font-semibold mt-2" style={{ color: "var(--kin-chu-chinh)" }} data-testid="luu-y-hoc-sinh">Không đăng ảnh/video có học sinh.</p>
         </div>
 
-        <div>
+        {/* Kéo thả ảnh vào khối Ảnh bìa = bấm "Chọn ảnh bìa": cùng đi qua onCover (kiểm loại, 10 MB, thu nhỏ 16:9). */}
+        <DropZone onFiles={fs => { if (fs[0]) void onCover(fs[0]); }} disabled={coverBusy} className="rounded-lg">
           <p className="text-sm font-semibold mb-1" style={{ color: "var(--kin-chu-phu)" }}>Ảnh bìa</p>
           {cover
             // eslint-disable-next-line @next/next/no-img-element
@@ -182,8 +187,8 @@ export default function TutorProfileForm({ initialBio, initialSubjects, initialC
             <KinButton variant="secondary" loading={coverBusy} onClick={() => coverRef.current?.click()}>{cover ? "Đổi ảnh bìa" : "Chọn ảnh bìa"}</KinButton>
             {cover && <KinButton variant="secondary" onClick={() => { coverNow.current = null; setCover(null); setCoverDirty(true); }}>Gỡ ảnh bìa</KinButton>}
           </div>
-          <p className="text-xs mt-1" style={{ color: "var(--kin-chu-mo)" }}>JPG, PNG hoặc WebP; KiN tự thu nhỏ về khung 16:9, tối đa 250 KB. Bấm “Lưu hồ sơ” để áp dụng.</p>
-        </div>
+          <p className="text-xs mt-1" style={{ color: "var(--kin-chu-mo)" }}>Kéo thả ảnh vào đây hoặc bấm chọn. JPG, PNG hoặc WebP; KiN tự thu nhỏ về khung 16:9, tối đa 250 KB. Bấm “Lưu hồ sơ” để áp dụng.</p>
+        </DropZone>
 
         <div>
           <label htmlFor="video-url" className="block text-sm font-semibold mb-1" style={{ color: "var(--kin-chu-phu)" }}>Link video giới thiệu (YouTube)</label>

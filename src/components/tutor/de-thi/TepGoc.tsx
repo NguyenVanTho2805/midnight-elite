@@ -20,6 +20,7 @@ import { api, type ExamFileFolderFull, type ExamFileFull } from "@/lib/api";
 import { fileProblem, IMPORT_ACCEPT, qfetch, sizeText } from "@/components/tutor/quiz/quizClient";
 import { deThiDetailHref, deThiListHref, ganDe, importSave, isDocxFile, taoDeHref, tachTepGoc, toExamInputs, type AzotaParse } from "./deThiClient";
 import { KinSelect } from "@/components/kin/KinSelect";
+import { DropZone } from "@/components/DropZone";
 
 type FileRow = ExamFileFull & { extractedExamId?: string | null };
 const GRID = "lg:grid lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,1.8fr)] lg:gap-x-4";
@@ -136,8 +137,10 @@ export default function TepGoc() {
 
   return (
     <KinPage>
+      {/* Kéo thả một tệp vào bất kỳ đâu trên trang = bấm "Tải tệp lên" (cùng upload(): fileProblem kiểm loại + dung lượng). */}
+      <DropZone onFiles={fs => void upload(fs[0] ?? null)} disabled={uploading} className="rounded-[var(--kin-bo-md)]">
       {dialog}
-      <KinPageHeader title="Tệp đề gốc" back={{ href: deThiListHref(), label: "Đề thi" }} sub="Lưu Word/PDF đề gốc, tách thành đề khi cần"
+      <KinPageHeader title="Tệp đề gốc" back={{ href: deThiListHref(), label: "Đề thi" }} sub="Lưu Word/PDF đề gốc, tách thành đề khi cần · kéo thả tệp vào trang để tải lên"
         actions={
           <>
             <label className={`${kinButtonClass("primary")} cursor-pointer ${uploading ? "opacity-60 pointer-events-none" : ""}`}>
@@ -245,6 +248,7 @@ export default function TepGoc() {
           <p className="mt-4 text-[length:var(--kin-co-goc)] text-[var(--kin-chu-mo)]">Tệp tối đa {sizeText(4 * 1024 * 1024)}. Muốn đưa câu hỏi vào ngân hàng thay vì tạo đề, cô dùng “Nhập từ Word” ở Ngân hàng câu hỏi.</p>
         </>
       )}
+      </DropZone>
     </KinPage>
   );
 }
