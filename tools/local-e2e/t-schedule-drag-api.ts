@@ -59,10 +59,19 @@ const snapCourses = async () => (await prisma.course.count());
   }
   check("id rỗng (/api/courses//class-schedules) không bao giờ 2xx", (await api("GET", "/api/courses//class-schedules", { as: A })).status >= 300);
   check("id lạ có ký tự đặc biệt → 404 (ký tự NUL → 400/404), không 500", [(await api("GET", "/api/courses/%27%20OR%201%3D1--/class-schedules", { as: A })).status === 404, [400, 404].includes((await api("PUT", "/api/class-schedules/%00x", { as: A, body: { note: "x" } })).status)].every(Boolean), "");
-  // Quản trị trung tâm: 2xx trên lớp của gia sư (sau cùng vì có đổi dữ liệu)
+  // TACH-QUAN-DAY: quản trị ở lớp của gia sư chỉ xem ⇒ hai route ĐỌC lịch 2xx, mọi route ghi / kiểm trùng 403, DB không đổi.
+  // Giáo viên mở quyền hỗ trợ ⇒ như chủ lớp (2xx); riêng "nhân bản lớp" vẫn chỉ của chủ lớp (tạo bản sao nội dung của giáo viên cho quản trị không phải việc hỗ trợ).
+  const READS = ["GET class-schedules", "GET tutor/khung-gio?courseId"];
+  const admRoutes = routes.filter(r => r.name !== "DELETE class-schedules/[id]");
+  const vBefore = await snapSched(), vcBefore = await snapCourses();
+  const viewRes: Array<[string, number]> = [];
+  for (const r of admRoutes) viewRes.push([r.name, (await r.call(cA.id, sA.id, ADM)).status]);
+  check("quản trị (chỉ xem): đọc lịch 2xx, mọi route ghi / kiểm trùng / nhân bản 403", admRoutes.every((r, i) => READS.includes(r.name) ? r.okStatus.includes(viewRes[i][1]) : viewRes[i][1] === 403), viewRes);
+  check("quản trị (chỉ xem): DB không đổi", (await snapSched()) === vBefore && (await snapCourses()) === vcBefore);
+  await prisma.courseSupportGrant.create({ data: { courseId: cA.id, kind: "giao_vien_mo", grantedById: A.id, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
   const admResults: Array<[string, number]> = [];
-  for (const r of routes.filter(r => r.name !== "DELETE class-schedules/[id]")) admResults.push([r.name, (await r.call(cA.id, sA.id, ADM)).status]);
-  check("quản trị trung tâm: mọi route 2xx đúng mã trên lớp của gia sư", routes.filter(r => r.name !== "DELETE class-schedules/[id]").every((r, i) => r.okStatus.includes(admResults[i][1])), admResults);
+  for (const r of admRoutes) admResults.push([r.name, (await r.call(cA.id, sA.id, ADM)).status]);
+  check("quản trị ĐANG HỖ TRỢ: mọi route 2xx đúng mã; nhân bản lớp vẫn 403", admRoutes.every((r, i) => r.name === "POST duplicate" ? admResults[i][1] === 403 : r.okStatus.includes(admResults[i][1])), admResults);
   // Chủ lớp: 2xx
   const ownResults: Array<[string, number]> = [];
   for (const r of routes) ownResults.push([r.name, (await r.call(cA.id, sA.id, A)).status]);
@@ -141,8 +150,14 @@ const snapCourses = async () => (await prisma.course.count());
   check("bản sao có đúng 2 khung bật (bỏ khung tắt), schedulesCopied=2", d.status === 200 && d.json.schedulesCopied === 2 && copied.length === 2, [d.json, copied.length]);
   check("khung sao chép đủ trường (thứ, giờ, note, mode, joinUrl), bật, là BẢN GHI MỚI (id khác nguồn)", copied.every(c => c.active) && copied.some(c => c.dayOfWeek === 6 && c.note === "T7" && c.mode === "online" && c.joinUrl === "https://meet.example/t7" && c.startTime === "08:00" && c.endTime === "09:30") && copied.every(c => ![s1.id, s2.id, off.id].includes(c.id)));
   check("bản sao có ownerId = người nhân bản; lớp nguồn vẫn đủ khung (3, kể cả tắt)", (await prisma.course.findUniqueOrThrow({ where: { id: d.json.id } })).ownerId === A.id && (await prisma.classSchedule.count({ where: { courseId: cA.id } })) === 3);
+  // TACH-QUAN-DAY: nhân bản lớp là việc của chủ lớp; quản trị không nhân bản lớp của gia sư (403, không tạo lớp). Lớp của chính quản trị: nhân bản được.
+  const nBefore = await prisma.course.count();
   const dAdm = await api("POST", `/api/courses/${cA.id}/duplicate`, { as: ADM });
-  check("quản trị nhân bản lớp của gia sư: chép khung, ownerId = quản trị", dAdm.status === 200 && dAdm.json.schedulesCopied === 2 && (await prisma.course.findUniqueOrThrow({ where: { id: dAdm.json.id } })).ownerId === ADM.id);
+  check("quản trị nhân bản lớp của gia sư → 403, không tạo lớp nào", dAdm.status === 403 && (await prisma.course.count()) === nBefore, dAdm.status);
+  const cAdm = await mkCourse(ADM.id, { name: "Lớp của quản trị" });
+  await prisma.classSchedule.create({ data: { courseId: cAdm.id, dayOfWeek: 3, startTime: "18:00", endTime: "19:00" } });
+  const dOwn = await api("POST", `/api/courses/${cAdm.id}/duplicate`, { as: ADM });
+  check("quản trị nhân bản lớp CỦA MÌNH: chép khung, ownerId = quản trị", dOwn.status === 200 && dOwn.json.schedulesCopied === 1 && (await prisma.course.findUniqueOrThrow({ where: { id: dOwn.json.id } })).ownerId === ADM.id, dOwn.json);
   const cNo = await mkCourse(A.id, { name: "Không lịch" });
   const dNo = await api("POST", `/api/courses/${cNo.id}/duplicate`, { as: A });
   check("lớp không có khung → bản sao không có khung, schedulesCopied=0 (hành vi cũ)", dNo.status === 200 && dNo.json.schedulesCopied === 0 && (await prisma.classSchedule.count({ where: { courseId: dNo.json.id } })) === 0);

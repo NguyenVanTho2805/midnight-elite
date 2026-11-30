@@ -11,6 +11,7 @@ import { CATEGORY_GRADIENT } from "@/lib/courseData";
 import { KinLoader } from "@/components/kin/KinLoader";
 import { kinButtonClass } from "@/components/kin/buttonClass";
 import { useAuth } from "@/contexts/AuthContext";
+import HoTroKhanPanel from "@/components/admin/HoTroKhanPanel"; // TACH-QUAN-DAY
 import { MAIN_HOST } from "@/lib/hostRouting";
 import GiaoChuLop from "@/components/admin/courses/GiaoChuLop";
 import { classBase } from "@/lib/tutorClassRoutes";
@@ -530,10 +531,15 @@ export default function KhoaHocDetailPage() {
   // Quản trị ở tên miền admin: cookie không dùng chung hai tên miền ⇒ địa chỉ TUYỆT ĐỐI ở tên miền chính (như nhóm "Quản lý" của SCL-B); gia sư ở sẵn tên miền chính.
   const tutorHref = user?.adminRole === "teacher" ? classBase(courseSlug) : `https://${MAIN_HOST}${classBase(courseSlug)}`;
   const moved = !!rawTab && MOVED_TABS.has(rawTab);
-  // Tải cứng (không router): sang tên miền chính.
-  useEffect(() => { if (moved && user) window.location.replace(tutorHref); }, [moved, tutorHref, user]); // chờ biết vai mới chọn tên miền
 
   const [course, setCourse] = useState<CourseDB | null>(null);
+  // TACH-QUAN-DAY: chỉ NGƯỜI DẠY lớp (gia sư, hoặc quản trị là chủ lớp) mới sang khu dạy. Quản trị ở lớp người khác ở lại trang quản trị (chế độ chỉ xem / quyền hỗ trợ
+  // nằm ở khối HoTroKhanPanel) — tránh đẩy sang khu dạy rồi gặp màn "Lớp này của giáo viên khác".
+  const isCenterUser = user?.adminRole === "admin_super" || user?.adminRole === "admin_content";
+  // Lớp không có chủ (lớp của trung tâm): quản trị trung tâm là người quản lý ⇒ cũng sang khu dạy được (khớp courseAccessServer).
+  const teaches = !!user && !!course && (user.adminRole === "teacher" || (!!course.ownerId && course.ownerId === user.id) || (isCenterUser && !course.ownerId));
+  // Tải cứng (không router): sang tên miền chính. Chờ biết vai + chủ lớp mới quyết.
+  useEffect(() => { if (moved && teaches) window.location.replace(tutorHref); }, [moved, teaches, tutorHref]);
   const [loading, setLoading] = useState(true);
   const [error, setError]    = useState("");
 
@@ -588,9 +594,14 @@ export default function KhoaHocDetailPage() {
             <p className="text-xs text-gray-400 mt-0.5">ID: {course.adminId} · {course.category}</p>
           </div>
           {/* Soạn bài, tài liệu, video, lịch tuần: một chỗ duy nhất là trang lớp trong vỏ gia sư (Chủ nhiệm mở được mọi lớp). */}
-          <a href={tutorHref} data-mo-vo-gia-su className={`ml-auto flex-shrink-0 ${kinButtonClass("primary")}`}>Mở lớp trong vỏ gia sư</a>
+          {/* TACH-QUAN-DAY: chỉ người dạy lớp thấy nút sang khu dạy; quản trị ở lớp người khác vào khu dạy qua khối quyền hỗ trợ bên dưới. */}
+          {teaches && <a href={tutorHref} data-mo-vo-gia-su className={`ml-auto flex-shrink-0 ${kinButtonClass("primary")}`}>Mở lớp trong vỏ gia sư</a>}
         </div>
       </div>
+      {/* TACH-QUAN-DAY: quản trị trung tâm ở lớp của giáo viên khác — chế độ chỉ xem / quyền hỗ trợ có thời hạn. */}
+      {(user?.adminRole === "admin_super" || user?.adminRole === "admin_content") && course.ownerId && course.ownerId !== user.id && (
+        <HoTroKhanPanel courseId={course.id} isSuper={user.adminRole === "admin_super"} tutorHref={tutorHref} />
+      )}
 
       <div className="border-b border-gray-200">
         <div className="flex overflow-x-auto">

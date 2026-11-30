@@ -4,8 +4,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionChecked, type SessionPayload } from "@/lib/session";
+import { ownsResource } from "@/lib/auth-guard";
 import {
-  canDo, canMarkSession, canEditChapter as canEditChapterRole, canEditAssignment, canGradeAssignment, studentNamesVisible, effectiveSessionTeacher, isCoTeacherUsable, redactCourseForRole, ROLE_LABEL, ROLE_FORBIDDEN_MESSAGE, NOT_IN_COURSE_MESSAGE,
+  canDo, supportGrantCovers, canMarkSession, canEditChapter as canEditChapterRole, canEditAssignment, canGradeAssignment, studentNamesVisible, effectiveSessionTeacher, isCoTeacherUsable, redactCourseForRole, ROLE_LABEL, ROLE_FORBIDDEN_MESSAGE, NOT_IN_COURSE_MESSAGE,
   type CourseAction, type CourseRole, type MarkDenied, type TeacherRole,
 } from "@/lib/courseAccess";
 
@@ -44,19 +45,72 @@ async function sessionOrDeny(): Promise<{ session: SessionPayload } | { res: Nex
   return { session };
 }
 
+/** Quản trị trung tâm (cấp 1 / nội dung). */
+const isCenterSession = (x: { role: string | null; adminRole?: string | null }) => x.role === "admin" && (x.adminRole === "admin_super" || x.adminRole === "admin_content");
+/** Người được vào khu lớp: quản trị trung tâm hoặc gia sư đã duyệt (adminRole teacher). Một chỗ duy nhất cho mọi cổng ở tệp này. */
+const isStaffSession = (x: { role: string | null; adminRole?: string | null }) => isCenterSession(x) || (x.role === "admin" && x.adminRole === "teacher");
+const notStaff = () => NextResponse.json({ error: "Chỉ gia sư mới dùng chức năng này" }, { status: 403, headers: NO_STORE });
+
+/** Quyền hỗ trợ còn hạn của quản trị trung tâm `session` ở lớp `courseId` (TACH-QUAN-DAY). Lỗi DB ⇒ false (mặc định từ chối, vẫn còn quyền xem). */
+export async function hasActiveSupportGrant(courseId: string, session: SessionPayload, now: Date = new Date()): Promise<boolean> {
+  try {
+    const rows = await prisma.courseSupportGrant.findMany({
+      where: { courseId, revokedAt: null, expiresAt: { gt: now }, OR: [{ granteeId: null }, { granteeId: session.userId }] },
+      select: { kind: true, granteeId: true, expiresAt: true, revokedAt: true }, take: 5,
+    });
+    return rows.some(g => supportGrantCovers(g, session.userId, session.adminRole, now));
+  } catch (e) {
+    console.error("[hasActiveSupportGrant]", (e as Error)?.name);
+    return false;
+  }
+}
+
+/** Id các lớp quản trị `session` đang có quyền hỗ trợ còn hạn (để hiện trong khu dạy cạnh lớp của mình). */
+export async function supportedCourseIds(session: { userId: string; role: string | null; adminRole?: string | null }, now: Date = new Date()): Promise<string[]> {
+  if (!isCenterSession(session)) return [];
+  try {
+    const rows = await prisma.courseSupportGrant.findMany({
+      where: { revokedAt: null, expiresAt: { gt: now }, OR: [{ granteeId: null }, { granteeId: session.userId }] },
+      select: { courseId: true, kind: true, granteeId: true, expiresAt: true, revokedAt: true }, take: 200,
+    });
+    return [...new Set(rows.filter(g => supportGrantCovers(g, session.userId, session.adminRole, now)).map(g => g.courseId))];
+  } catch { return []; }
+}
+
+/** Cổng SỬA cho các route theo lớp còn dùng ownsResource (Course.ownerId): chủ lớp / lớp của trung tâm (ownsResource) HOẶC quản trị trung tâm đang có quyền hỗ trợ
+ *  còn hạn ở lớp đó (TACH-QUAN-DAY: hỗ trợ = như chủ lớp, gồm cả tiền). Gia sư không phải chủ ⇒ false như cũ. Nhân bản / xoá lớp KHÔNG dùng hàm này (chỉ chủ lớp). */
+export async function ownsCourseOrSupports(session: SessionPayload, courseId: string, ownerId: string | null): Promise<boolean> {
+  if (ownsResource(session, ownerId)) return true;
+  return isCenterSession(session) && (await hasActiveSupportGrant(courseId, session));
+}
+
+/** Lớp NGOÀI lớp mình làm chủ mà quản trị trung tâm đang được làm như chủ (vai "admin" ở loadCourseAccess): lớp đang có quyền hỗ trợ + lớp của trung tâm (không chủ).
+ *  Một nguồn duy nhất cho mọi danh sách ở khu dạy (bảng lớp, thanh "Lớp của bạn", Hộp việc, Sổ điểm) để khớp đúng luật quyền. Người không phải quản trị trung tâm ⇒ []. */
+export async function managedCourseIds(session: { userId: string; role: string | null; adminRole?: string | null }, now: Date = new Date()): Promise<string[]> {
+  if (!isCenterSession(session)) return [];
+  const [helping, centerOwned] = await Promise.all([
+    supportedCourseIds(session, now),
+    prisma.course.findMany({ where: { ownerId: null }, select: { id: true }, take: 200 }).then(r => r.map(c => c.id)).catch(() => [] as string[]),
+  ]);
+  return [...new Set([...helping, ...centerOwned])];
+}
+
 /** Vai của `session` trong lớp `courseId`. Đọc LẠI User từ DB cho đồng giảng (không tin JWT): khoá / xoá / hạ vai ⇒ mất quyền ngay. */
 export async function loadCourseAccess(session: SessionPayload | null, courseId: string): Promise<CourseAccess> {
   if (!session) return { ok: false, res: NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401, headers: NO_STORE }) };
-  const isCenter = session.role === "admin" && (session.adminRole === "admin_super" || session.adminRole === "admin_content");
-  const isTutor = session.role === "admin" && session.adminRole === "teacher";
-  if (!isCenter && !isTutor) return { ok: false, res: NextResponse.json({ error: "Chỉ gia sư mới dùng chức năng này" }, { status: 403, headers: NO_STORE }) };
+  const isCenter = isCenterSession(session);
+  if (!isStaffSession(session)) return { ok: false, res: notStaff() };
 
   if (unusableId(courseId)) return { ok: false, res: NextResponse.json({ error: "Không tìm thấy lớp" }, { status: 404, headers: NO_STORE }) };
   const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true, name: true, ownerId: true, feeMode: true, classStatus: true } });
   if (!course) return { ok: false, res: NextResponse.json({ error: "Không tìm thấy lớp" }, { status: 404, headers: NO_STORE }) };
 
-  if (isCenter) return { ok: true, role: "admin", session, course, ctId: null };
+  // TACH-QUAN-DAY: chủ lớp trước — quản trị trung tâm tự dạy lớp của mình thì là CHỦ lớp đó (đủ quyền người dạy), không phải "quản trị".
   if (course.ownerId && course.ownerId === session.userId) return { ok: true, role: "owner", session, course, ctId: null };
+  // Lớp KHÔNG có chủ (lớp của trung tâm, nội dung cũ): quản trị trung tâm là người quản lý duy nhất ⇒ như chủ lớp — khớp ownsResource (ownerId null ⇒ quản trị sửa được);
+  // không có giáo viên nào để mở quyền hỗ trợ, nếu để "chỉ xem" thì lớp không ai quản được.
+  // Quản trị ở lớp CỦA GIÁO VIÊN KHÁC: có quyền hỗ trợ còn hạn ⇒ như chủ lớp ("admin"); không ⇒ chỉ xem ("quan_tri").
+  if (isCenter) return { ok: true, role: !course.ownerId || (await hasActiveSupportGrant(course.id, session)) ? "admin" : "quan_tri", session, course, ctId: null };
 
   const row = await prisma.courseTeacher.findUnique({
     where: { courseId_userId: { courseId, userId: session.userId } },
@@ -161,9 +215,7 @@ export interface ScheduleRow { id: string; courseId: string; startTime: string; 
 export async function requireScheduleAccess(scheduleId: string): Promise<{ ok: true; acc: Extract<CourseAccess, { ok: true }>; schedule: ScheduleRow } | { ok: false; res: NextResponse }> {
   const s = await sessionOrDeny();
   if ("res" in s) return { ok: false, res: s.res };
-  const isCenter = s.session.role === "admin" && (s.session.adminRole === "admin_super" || s.session.adminRole === "admin_content");
-  const isTutor = s.session.role === "admin" && s.session.adminRole === "teacher";
-  if (!isCenter && !isTutor) return { ok: false, res: NextResponse.json({ error: "Chỉ gia sư mới dùng chức năng này" }, { status: 403, headers: NO_STORE }) };
+  if (!isStaffSession(s.session)) return { ok: false, res: notStaff() };
   if (unusableId(scheduleId)) return { ok: false, res: NextResponse.json({ error: "Không tìm thấy khung giờ học" }, { status: 404, headers: NO_STORE }) };
   const schedule = await prisma.classSchedule.findUnique({
     where: { id: scheduleId },
@@ -179,9 +231,7 @@ export async function requireScheduleAccess(scheduleId: string): Promise<{ ok: t
 export async function requireAttendanceSessionAccess(sessionId: string) {
   const s = await sessionOrDeny();
   if ("res" in s) return { ok: false as const, res: s.res };
-  const isCenter = s.session.role === "admin" && (s.session.adminRole === "admin_super" || s.session.adminRole === "admin_content");
-  const isTutor = s.session.role === "admin" && s.session.adminRole === "teacher";
-  if (!isCenter && !isTutor) return { ok: false as const, res: NextResponse.json({ error: "Chỉ gia sư mới dùng chức năng này" }, { status: 403, headers: NO_STORE }) };
+  if (!isStaffSession(s.session)) return { ok: false as const, res: notStaff() };
   if (unusableId(sessionId)) return { ok: false as const, res: NextResponse.json({ error: "Không tìm thấy buổi" }, { status: 404, headers: NO_STORE }) };
   const row = await prisma.attendanceSession.findUnique({ where: { id: sessionId } });
   if (!row) return { ok: false as const, res: NextResponse.json({ error: "Không tìm thấy buổi" }, { status: 404, headers: NO_STORE }) };
@@ -228,9 +278,7 @@ export async function requireCourseAccessBy(
 ): Promise<CourseAccess> {
   const s = await sessionOrDeny();
   if ("res" in s) return { ok: false, res: s.res };
-  const isCenter = s.session.role === "admin" && (s.session.adminRole === "admin_super" || s.session.adminRole === "admin_content");
-  const isTutor = s.session.role === "admin" && s.session.adminRole === "teacher";
-  if (!isCenter && !isTutor) return { ok: false, res: NextResponse.json({ error: "Chỉ gia sư mới dùng chức năng này" }, { status: 403, headers: NO_STORE }) };
+  if (!isStaffSession(s.session)) return { ok: false, res: notStaff() };
   let courseId: string | null;
   try { courseId = await resolve(); } catch (e) {
     // Id có byte NUL: Postgres từ chối (22021) ⇒ coi như mục không có. Lỗi DB khác vẫn ném tiếp (không giấu sự cố thành 404).

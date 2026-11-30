@@ -175,16 +175,23 @@ const pvRow = (p: { json: any }, name: string) => (p.json.rows as any[]).find(r 
     const g = await getView(Q.C.id, Q.T), m = await A("GET", `${B(Q.C.id)}/mau`, { as: Q.T });
     check("chủ lớp: GET 200 và tải mẫu 200 (.xlsx, attachment ASCII, no-store)", g.status === 200 && m.status === 200 && /spreadsheetml/.test(m.headers.get("content-type") ?? "") && /^attachment; filename="hoc-phi-[A-Za-z0-9_-]+-\d{4}-\d{2}\.xlsx"$/.test(m.headers.get("content-disposition") ?? "") && /no-store/.test(m.headers.get("cache-control") ?? ""), { g: g.status, m: m.status, h: m.headers.get("content-disposition") });
     check("chủ lớp: xem trước 200, PUT dong dryRun 200 — và vẫn KHÔNG ghi gì", (await prev(Q.C.id, Q.T, FIVE_TEXT)).status === 200 && (await putRow(Q.C.id, sidMai, Q.T, { sessions: { Toán: 8 }, dryRun: true })).status === 200 && (await counts()) === before);
+    // TACH-QUAN-DAY (30/11/2026, chủ chốt — thay 0a #5): bình thường quản trị KHÔNG thấy học phí lớp người khác; giáo viên mở quyền hỗ trợ ⇒ thấy.
+    const gv0 = await getView(Q.C.id, ADC), gs0 = await getView(Q.C.id, ADS);
+    check("quản trị nội dung & cấp 1 (chỉ xem): GET 403, không rò số tiền", gv0.status === 403 && gs0.status === 403 && !/\d{2,}\.?\d{3}/.test(JSON.stringify(gv0.json ?? {})), [gv0.status, gs0.status]);
+    await prisma.courseSupportGrant.create({ data: { courseId: Q.C.id, kind: "giao_vien_mo", grantedById: Q.T.id, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
     const gv = await getView(Q.C.id, ADC), gs = await getView(Q.C.id, ADS);
-    check("quản trị nội dung & cấp 1: GET 200 (thấy bảng, 0a #5)", gv.status === 200 && gs.status === 200 && gv.json.rows.length === 5);
+    check("quản trị nội dung & cấp 1 ĐANG HỖ TRỢ: GET 200 (thấy bảng)", gv.status === 200 && gs.status === 200 && gv.json.rows.length === 5);
   }
   const apiNames = await A("GET", `${B(Q.C.id)}`, { as: Q.T });
   check("GET của chủ không thấy dữ liệu của lớp người khác", !JSON.stringify(apiNames.json).includes("Lớp của cô khác"));
 
   // ── quản trị GHI (0a #5) ──
-  section("1b. Quản trị ghi được (cau-hinh, mau, xem-truoc, xac-nhan, dong); AuditLog byRole + override; chủ lớp nhận ĐÚNG MỘT thông báo");
+  section("1b. Quản trị ĐANG HỖ TRỢ ghi được (cau-hinh, mau, xem-truoc, xac-nhan, dong); AuditLog byRole + override; chủ lớp nhận ĐÚNG MỘT thông báo");
   const W = await mkWorld("QT");
   {
+    // TACH-QUAN-DAY: chỉ xem ⇒ ghi bị chặn; giáo viên mở quyền hỗ trợ ⇒ quản trị ghi được như trước (giữ nguyên các ca 0a #5 bên dưới).
+    check("quản trị (chỉ xem) PUT cau-hinh → 403", (await putCfg(W.C.id, ADC, { subjects: SUBJ, tiers: TIERS })).status === 403);
+    await prisma.courseSupportGrant.create({ data: { courseId: W.C.id, kind: "giao_vien_mo", grantedById: W.T.id, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
     const notes0 = await prisma.notification.count();
     const rc = await putCfg(W.C.id, ADC, { subjects: SUBJ, tiers: TIERS });
     check("admin_content PUT cau-hinh → 200, override=true", rc.status === 200 && rc.json.override === true && rc.json.enabled === false, rc.json);
@@ -940,6 +947,8 @@ const pvRow = (p: { json: any }, name: string) => (p.json.rows as any[]).find(r 
     const outs: number[] = [];
     for (let i = 0; i < 44; i++) outs.push((await prev(RL.C.id, RL.T, FIVE_TEXT)).status);
     check("44 lần xem trước liên tiếp: 40 lần đầu 200 rồi 429 (không 5xx)", outs.slice(0, 40).every(s => s === 200) && outs.slice(40).every(s => s === 429), outs.join());
+    // TACH-QUAN-DAY: quản trị chỉ vào bảng học phí lớp người khác khi đang có quyền hỗ trợ ⇒ mở quyền trước khi thử giới hạn theo từng người.
+    await prisma.courseSupportGrant.create({ data: { courseId: RL.C.id, kind: "giao_vien_mo", grantedById: RL.T.id, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
     const other = await prev(RL.C.id, ADC, FIVE_TEXT);
     check("giới hạn theo từng người: quản trị vẫn xem trước được", other.status === 200);
   }

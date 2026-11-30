@@ -2,7 +2,11 @@
 // Mặc định TỪ CHỐI: cặp (vai, hành động) không có trong bảng ⇒ false. Bảng = ma trận mục 4.3 của docs/kin/phong-ban/dac-ta/TUT-dong-giang.md.
 // Đồng giảng KHÔNG có `money.view`, `roster.contact`, `score.write` (tiền / trẻ em: chờ chủ Q2–Q4). Tệp này không nhập gì từ tiền (feeCharge*, invoiceServer*, sessionBook*).
 
-export type CourseRole = "owner" | "co_teacher" | "subject_teacher" | "admin" | "none";
+// TACH-QUAN-DAY (30/11/2026, chủ chốt — docs/kin/phong-ban/dac-ta/TACH-QUAN-DAY.md): tách người QUẢN và người DẠY.
+//   Ai làm chủ / dạy lớp thì là owner / co_teacher / subject_teacher của lớp đó, kể cả khi tài khoản là quản trị trung tâm.
+//   "quan_tri" = quản trị trung tâm ở lớp KHÔNG phải của mình: chỉ xem lớp, danh sách học sinh, xử lý vi phạm. Không tiền, không SĐT, không soạn / điểm danh / chấm.
+//   "admin"    = quản trị trung tâm đang có QUYỀN HỖ TRỢ còn hạn (CourseSupportGrant): như chủ lớp, để sửa giúp khi giáo viên gặp trục trặc.
+export type CourseRole = "owner" | "co_teacher" | "subject_teacher" | "admin" | "quan_tri" | "none";
 
 export type CourseAction =
   | "course.view" | "roster.view" | "roster.contact" | "attendance.mark.own" | "attendance.mark.other"
@@ -13,12 +17,13 @@ export type CourseAction =
   | "schedule.add.own" | "schedule.edit.own" | "schedule.edit.other" | "money.view" | "money.edit" | "attendance.export"
   | "community.post" | "community.moderate";
 
-// SCL-B (21/11/2026, Q1–Q2): người tạo lớp là "Gia sư phụ trách"; "Chủ nhiệm" là quản trị trung tâm (thấy và sửa mọi lớp).
+// SCL-B (21/11/2026, Q1–Q2): người tạo lớp là "Gia sư phụ trách". TACH-QUAN-DAY: quản trị chỉ "Quản trị đang hỗ trợ" khi có quyền hỗ trợ còn hạn.
 export const ROLE_LABEL: Record<CourseRole, string> = {
   owner: "Gia sư phụ trách",
   co_teacher: "Đồng giảng",
   subject_teacher: "Giáo viên bộ môn",
-  admin: "Chủ nhiệm",
+  admin: "Quản trị đang hỗ trợ",
+  quan_tri: "Quản trị (chỉ xem)",
   none: "Không thuộc lớp",
 };
 
@@ -33,7 +38,7 @@ export const MAX_SUBJECT_LEN = 40;
 export const ROLE_FORBIDDEN_MESSAGE = "Bạn không có quyền với việc này trong lớp";
 export const NOT_IN_COURSE_MESSAGE = "Bạn không có quyền với lớp này";
 
-// Chủ lớp và quản trị trung tâm có cùng tập quyền (admin = như owner ở mọi hàng ✔ của bảng).
+// Chủ lớp và quản trị ĐANG HỖ TRỢ có cùng tập quyền (admin = như owner ở mọi hàng ✔ của bảng).
 const OWNER_ONLY: CourseAction[] = [
   "roster.contact", "attendance.mark.other", "session.close", "session.reassign", "content.delete_section", "score.write",
   "course.edit", "course.delete", "student.invite", "student.decide", "student.remove", "invite_code.rotate",
@@ -55,6 +60,8 @@ const MATRIX: Record<Exclude<CourseRole, "none">, ReadonlySet<CourseAction>> = {
     "course.view", "roster.view", "attendance.mark.own", "session.note.own", "session.request_close",
     "content.edit.own", "quiz.assign", "grade", "teacher.leave", "community.post",
   ]),
+  // TACH-QUAN-DAY: quản trị ở lớp người khác — xem + xử lý vi phạm. Chuyển chủ lớp đi đường riêng /api/admin/khoa-hoc/[id]/chu-lop (MANAGE_COURSES).
+  quan_tri: new Set<CourseAction>(["course.view", "roster.view", "community.moderate"]),
 };
 
 /** Ma trận 4.3. Vai lạ / hành động lạ ⇒ false. */
@@ -104,9 +111,9 @@ export function canGradeAssignment(r: CourseRole, me: string, i: { assignmentOwn
   return (!!i.chapterTeacherId && i.chapterTeacherId === me) || (!!i.assignmentOwnerId && i.assignmentOwnerId === me);
 }
 
-/** Tên học sinh trong kết quả / bài nộp: chủ, quản trị, đồng giảng thấy; giáo viên bộ môn CHỈ thấy khi bài nằm trong nhóm được giao cho mình (mặc định an toàn = ẩn). */
+/** Tên học sinh trong kết quả / bài nộp: chủ, quản trị (đang hỗ trợ hoặc chỉ xem — đã thấy danh sách lớp), đồng giảng thấy; giáo viên bộ môn CHỈ thấy khi bài nằm trong nhóm được giao cho mình. */
 export function studentNamesVisible(r: CourseRole, me: string, chapterTeacherId: string | null): boolean {
-  if (r === "owner" || r === "admin" || r === "co_teacher") return true;
+  if (r === "owner" || r === "admin" || r === "quan_tri" || r === "co_teacher") return true;
   if (r === "subject_teacher") return !!chapterTeacherId && chapterTeacherId === me;
   return false;
 }
@@ -207,6 +214,43 @@ export function nextTeacherStatus(from: TeacherStatus | null, ev: TeacherEvent):
     case "leave": return from === "active" ? "removed" : null;
   }
 }
+
+// ── Quyền hỗ trợ có thời hạn (TACH-QUAN-DAY) ───────────────────────────────────────────────────────
+
+export type SupportGrantKind = "giao_vien_mo" | "khan_cap";
+/** Thời hạn theo loại: giáo viên mở 48 giờ, quản trị cấp 1 mở khẩn 24 giờ. */
+export const SUPPORT_GRANT_HOURS: Record<SupportGrantKind, number> = { giao_vien_mo: 48, khan_cap: 24 };
+export const SUPPORT_REASON_MAX = 500;
+/** Mở khẩn phải nói rõ vì sao (để chủ lớp đọc trong thông báo và để rà nhật ký). */
+export const SUPPORT_EMERGENCY_REASON_MIN = 20;
+export const SUPPORT_DEFAULT_REASON = "Giáo viên nhờ quản trị vào lớp để hỗ trợ.";
+
+export interface SupportGrantRow { kind: string; granteeId: string | null; expiresAt: Date; revokedAt: Date | null }
+
+export const isSupportGrantActive = (g: Pick<SupportGrantRow, "expiresAt" | "revokedAt">, now: Date): boolean => !g.revokedAt && g.expiresAt.getTime() > now.getTime();
+
+/** Dòng quyền hỗ trợ có áp cho người này không: còn hiệu lực VÀ (mở cho cả đội quản trị ⇒ người đó là quản trị trung tâm; mở cho một người ⇒ đúng người đó). */
+export function supportGrantCovers(g: SupportGrantRow, userId: string, adminRole: string | null | undefined, now: Date): boolean {
+  if (!isSupportGrantActive(g, now)) return false;
+  const center = adminRole === "admin_super" || adminRole === "admin_content";
+  if (!center) return false;
+  if (g.granteeId === null) return g.kind === "giao_vien_mo";
+  return g.granteeId === userId;
+}
+
+/** Lý do mở. Giáo viên mở: tuỳ chọn (rỗng ⇒ câu mặc định). Mở khẩn: bắt buộc ≥ 20 ký tự. Quá 500 ký tự hoặc sai kiểu ⇒ lỗi. */
+export function normalizeSupportReason(raw: unknown, kind: SupportGrantKind): { ok: true; value: string } | { ok: false; error: string } {
+  if (raw !== undefined && raw !== null && typeof raw !== "string") return { ok: false, error: "Lý do phải là chữ" };
+  const v = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+  if (v.length > SUPPORT_REASON_MAX) return { ok: false, error: `Lý do tối đa ${SUPPORT_REASON_MAX} ký tự` };
+  if (kind === "khan_cap") {
+    if (v.length < SUPPORT_EMERGENCY_REASON_MIN) return { ok: false, error: `Mở hỗ trợ khẩn cần ghi lý do ít nhất ${SUPPORT_EMERGENCY_REASON_MIN} ký tự` };
+    return { ok: true, value: v };
+  }
+  return { ok: true, value: v || SUPPORT_DEFAULT_REASON };
+}
+
+export const supportGrantExpiry = (kind: SupportGrantKind, now: Date): Date => new Date(now.getTime() + SUPPORT_GRANT_HOURS[kind] * 3_600_000);
 
 export const TEACHER_NOTIFY_TYPES = {
   invited: "co_teacher_invited",

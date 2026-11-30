@@ -74,8 +74,9 @@ export const ADMIN_MODULES: AdminModuleDef[] = [
 export const ADMIN_LOP_ON: AdminModuleDef = {
   key: "lop-on", label: "Lớp ôn", icon: "lich",
   subs: [
+    // TACH-QUAN-DAY (30/11/2026): bỏ mục "Điểm danh" khỏi thanh quản trị — đứng lớp (điểm danh, link record) làm ở khu dạy /lop-cua-toi/lop-on.
+    // Trang /admin/lop-on/diem-danh* vẫn còn (liên kết cũ, ma trận tháng) nhưng không có lối vào trên thanh.
     { label: "Hôm nay", href: "/admin/lop-on", permission: PERMISSIONS.MANAGE_ADMINS },
-    { label: "Điểm danh", href: "/admin/lop-on/diem-danh", permission: PERMISSIONS.MANAGE_ADMINS },
     { label: "Học sinh", href: "/admin/lop-on/hoc-sinh", permission: PERMISSIONS.MANAGE_ADMINS },
     { label: "Buổi học", href: "/admin/lop-on/buoi-hoc", permission: PERMISSIONS.MANAGE_ADMINS },
     { label: "Đơn", href: "/admin/lop-on/don", permission: PERMISSIONS.MANAGE_ADMINS },

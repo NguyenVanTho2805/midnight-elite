@@ -98,9 +98,34 @@ model Course {
   joinRequests       ClassJoinRequest[]
   studentReminders   StudentReminder[] // LOI-04
   lessonReminderLogs ClassLessonReminderLog[] // DG-HOC-ONLINE
+  supportGrants      CourseSupportGrant[] // TACH-QUAN-DAY (30/11/2026)
 
   @@index([ownerId])
   @@map("courses")
+}
+
+// TACH-QUAN-DAY (30/11/2026, chủ chốt): quyền HỖ TRỢ có thời hạn của quản trị trung tâm vào MỘT lớp không phải của họ.
+// Bình thường quản trị chỉ XEM lớp người khác (vai "quan_tri" trong src/lib/courseAccess.ts: không tiền, không SĐT, không soạn / điểm danh / chấm).
+// Khi có dòng còn hiệu lực (chưa thu hồi, chưa hết hạn) thì quản trị được vai "admin" (như chủ lớp) trong lớp đó.
+//   kind "giao_vien_mo": chủ lớp tự mở cho đội quản trị (granteeId null = mọi quản trị trung tâm), 48 giờ, chủ lớp thu hồi được.
+//   kind "khan_cap":     quản trị cấp 1 tự mở cho CHÍNH MÌNH (granteeId = người mở), bắt buộc lý do, 24 giờ, báo ngay cho chủ lớp.
+// Chỉ thêm bảng mới; không đụng bảng cũ. Mọi lần mở / thu hồi ghi AuditLog (support_grant.*).
+model CourseSupportGrant {
+  id          String    @id @default(cuid())
+  courseId    String
+  kind        String // "giao_vien_mo" | "khan_cap"
+  grantedById String // userId người mở
+  granteeId   String? // null = mọi quản trị trung tâm (chỉ với giao_vien_mo)
+  reason      String    @db.VarChar(500)
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  revokedById String?
+  createdAt   DateTime  @default(now())
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([courseId, expiresAt])
+  @@map("course_support_grants")
 }
 
 // Khung giờ học cố định lặp lại hàng tuần của 1 khoá (kiểu TKB) — KHÔNG phải

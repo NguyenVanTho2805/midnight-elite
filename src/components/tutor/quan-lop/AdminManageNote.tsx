@@ -7,7 +7,7 @@ export default function AdminManageNote({ courseId, what }: { courseId: string; 
   return (
     <div data-admin-manage-note className="max-w-3xl">
       <KinCallout title={`${what} ở trang quản trị`}>
-        Bạn đang xem lớp với vai Chủ nhiệm. Phần này của lớp làm ở trang quản trị.
+        Bạn đang hỗ trợ lớp này với vai quản trị. Phần này của lớp làm ở trang quản trị.
         <div className="mt-3">
           <a href={`/admin/khoa-hoc/${encodeURIComponent(courseId)}`} className={kinButtonClass("secondary")}>Mở lớp ở trang quản trị</a>
         </div>

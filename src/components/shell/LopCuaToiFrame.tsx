@@ -42,7 +42,11 @@ export default async function LopCuaToiFrame({ children }: { children: ReactNode
   // Chủ nhiệm: không Hộp việc / Lịch / Học phí riêng ⇒ không số đếm; nhóm Quản lý theo quyền từng trang quản trị.
   // SCL-G-GS: thanh "Lớp của bạn" (Chủ nhiệm: mọi lớp, nhóm theo gia sư) + số việc của Hộp việc dạy học. Lỗi DB → vỏ vẫn hiện, không danh sách / số.
   const [classes, lopViec] = await Promise.all([loadRailClasses(session).catch(() => undefined), loadInboxTotal(session, new Date()).catch(() => 0)]);
-  if (isCenterAdmin(session)) return <TutorShell badges={{}} classes={classes} inbox={lopViec} manage={tutorShellManageLinks(session.adminRole as AdminRole)}>{children}</TutorShell>;
+  // TACH-QUAN-DAY: chủ lớp ôn (quản trị cấp 1) điểm danh / dán link record ở khu dạy ⇒ hiện mục "Lớp ôn" như giáo viên lớp ôn.
+  if (isCenterAdmin(session)) {
+    const lopOnChu = (await nguoiLopBca().catch(() => null))?.vai === "chu";
+    return <TutorShell badges={{}} classes={classes} inbox={lopViec} lopOn={lopOnChu} manage={tutorShellManageLinks(session.adminRole as AdminRole)}>{children}</TutorShell>;
+  }
 
   const prefs = readPreferences(me?.preferences);
   const inboxOn = isTutorModuleVisible(prefs, "hop-viec");

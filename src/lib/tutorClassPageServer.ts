@@ -28,7 +28,8 @@ export interface ClassHeadData {
 }
 export type ClassGate =
   | { ok: true; role: ClassViewRole; head: ClassHeadData; centerAdmin: boolean }
-  | { ok: false; reason: "not_found" | "forbidden" };
+  // TACH-QUAN-DAY: "quan_tri" = quản trị trung tâm mở lớp người khác khi chưa có quyền hỗ trợ — khu dạy không mở; xem ở trang quản trị.
+  | { ok: false; reason: "not_found" | "forbidden" | "quan_tri" };
 
 /**
  * Cổng của mọi trang quan-lop/[id]*. Id lạ (rỗng / NUL / > 200 ký tự) và lớp không có → not_found (404); lớp của người khác → forbidden (403, KHÔNG mang tên lớp / môn);
@@ -37,6 +38,7 @@ export type ClassGate =
 export async function loadClassHead(session: SessionPayload, courseId: string): Promise<ClassGate> {
   const acc = await loadCourseAccess(session, courseId);
   if (!acc.ok) return { ok: false, reason: acc.res.status === 404 ? "not_found" : "forbidden" };
+  if (acc.role === "quan_tri") return { ok: false, reason: "quan_tri" };
   const [c, studentCount] = await Promise.all([
     prisma.course.findUnique({ where: { id: courseId }, select: { id: true, name: true, category: true, classStatus: true, status: true, calendarColor: true } }),
     prisma.enrollment.count({ where: { courseId, status: "active" } }),

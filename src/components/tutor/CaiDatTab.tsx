@@ -16,8 +16,9 @@ import type { ClassSettingsData } from "@/lib/tutorClassPageServer";
 import { featureOn } from "@/lib/features";
 import HocOnlineMuc from "@/components/tutor/HocOnlineMuc"; // DG-HOC-ONLINE
 import AdminManageNote from "@/components/tutor/quan-lop/AdminManageNote";
+import HoTroQuanTri from "@/components/tutor/HoTroQuanTri"; // TACH-QUAN-DAY
 
-const LABEL: Record<MucCaiDat, string> = { "thong-tin": "Thông tin", "hoc-phi": "Học phí", "dong-giang": "Đồng giảng", "cong-dong": "Cộng đồng", "ban-ghi": "Bản ghi", "hoc-online": "Học online" };
+const LABEL: Record<MucCaiDat, string> = { "thong-tin": "Thông tin", "hoc-phi": "Học phí", "dong-giang": "Đồng giảng", "cong-dong": "Cộng đồng", "ban-ghi": "Bản ghi", "hoc-online": "Học online", "ho-tro": "Quản trị hỗ trợ" };
 
 function OpenPage({ title, href, note, action }: { title: string; href: string; note: string; action: string }) {
   return (
@@ -74,6 +75,9 @@ export default function CaiDatTab({ d }: { d: ClassSettingsData }) {
 
       {/* DG-HOC-ONLINE: link Google Meet chung của lớp + email nhắc học sinh trước giờ học. */}
       {d.centerAdmin && adminOnly.includes(d.muc) && <AdminManageNote courseId={d.courseId} what="Học phí và học online" />}
+
+      {/* TACH-QUAN-DAY: chủ lớp bật / thu quyền hỗ trợ có thời hạn; quản trị đang hỗ trợ xem còn bao lâu và kết thúc sớm. */}
+      {muc === "ho-tro" && <HoTroQuanTri courseId={d.courseId} />}
 
       {muc === "hoc-online" && d.online && (
         <HocOnlineMuc courseId={d.courseId} joinUrl={d.online.joinUrl} leadMinutes={d.online.leadMinutes} flash={d.online.flash} />

@@ -12,7 +12,7 @@ import { canUseOpenPolicy, isFreeClass, parseJoinPolicy } from "@/lib/joinReques
 import { loadFeeRateCourseIds } from "@/lib/enrollServer";
 import { isTeacher } from "@/lib/tutorGate";
 import { pruneTreeForViewer } from "@/lib/lessonStatus";
-import { loadCourseAccess } from "@/lib/courseAccessServer";
+import { loadCourseAccess, ownsCourseOrSupports } from "@/lib/courseAccessServer";
 import { redactCourseForRole, canSeeMoney, type CourseRole } from "@/lib/courseAccess";
 import { canViewAllMaterials, isCourseManager, redactCourseLinks, redactCourseTree, type MediaContext, type MediaViewer } from "@/lib/mediaAccess";
 
@@ -127,7 +127,8 @@ async function updateCourse(req: NextRequest, id: string, auth: Awaited<ReturnTy
   if (!("userId" in auth)) return auth;
   const existing = await prisma.course.findUnique({ where: { id }, select: { ownerId: true, owner: { select: { role: true, adminRole: true } }, price: true, originalPrice: true, lessons: true, hours: true, status: true, tag: true, joinPolicy: true } });
   if (!existing) return NextResponse.json({ error: "Không tìm thấy khóa học" }, { status: 404 });
-  if (!ownsResource(auth, existing.ownerId)) {
+  // TACH-QUAN-DAY: chủ lớp / lớp của trung tâm, hoặc quản trị đang có quyền hỗ trợ (như chủ lớp). Xoá lớp (DELETE) vẫn chỉ ownsResource.
+  if (!(await ownsCourseOrSupports(auth, id, existing.ownerId))) {
     return NextResponse.json({ error: "Bạn không có quyền với khóa học này" }, { status: 403 });
   }
 

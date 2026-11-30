@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, isNextResponse, ownsResource } from "@/lib/auth-guard";
+import { requirePermission, isNextResponse, canModerateOwnedResource } from "@/lib/auth-guard";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAction } from "@/lib/auditLog";
 
@@ -16,7 +16,7 @@ async function guardReview(id: string): Promise<{ denied: NextResponse } | { act
     select: { courseId: true, course: { select: { ownerId: true } } },
   });
   if (!review) return { denied: NextResponse.json({ error: "Không tìm thấy đánh giá" }, { status: 404 }) };
-  if (!ownsResource(guard, review.course.ownerId)) {
+  if (!canModerateOwnedResource(guard, review.course.ownerId)) { // TACH-QUAN-DAY: duyệt đánh giá là việc QUẢN TRỊ ⇒ quản trị trung tâm duyệt mọi lớp; gia sư chỉ lớp mình
     return { denied: NextResponse.json({ error: "Bạn không có quyền với khóa học này" }, { status: 403 }) };
   }
   return { actorId: guard.userId, courseId: review.courseId };

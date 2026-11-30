@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, isNextResponse, ownsResource } from "@/lib/auth-guard";
+import { requirePermission, isNextResponse, canViewOwnedResource } from "@/lib/auth-guard";
 import { PERMISSIONS } from "@/lib/permissions";
 
 // GET /api/exams/[id]/attempts/admin — giáo viên/admin: danh sách tất cả lượt
@@ -16,7 +16,7 @@ export async function GET(
 
   const exam = await prisma.exam.findUnique({ where: { id: examId }, select: { ownerId: true, totalPoints: true } });
   if (!exam) return NextResponse.json({ error: "Không tìm thấy đề thi" }, { status: 404 });
-  if (!ownsResource(auth, exam.ownerId)) {
+  if (!canViewOwnedResource(auth, exam.ownerId)) {
     return NextResponse.json({ error: "Bạn không có quyền với đề thi này" }, { status: 403 });
   }
 

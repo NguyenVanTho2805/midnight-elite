@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, isNextResponse, ownsResource } from "@/lib/auth-guard";
+import { requirePermission, isNextResponse } from "@/lib/auth-guard";
+import { ownsCourseOrSupports } from "@/lib/courseAccessServer"; // TACH-QUAN-DAY: chủ lớp hoặc quản trị đang hỗ trợ
 import { PERMISSIONS } from "@/lib/permissions";
 import { validateVideoUpload } from "@/lib/mediaStorage";
 import { cloudinaryEnv, cloudinaryPublicId, cloudinaryUploadInit, localKeyFor, videoUploadConfig } from "@/lib/mediaStorageServer";
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest) {
 
   const course = await prisma.course.findUnique({ where: { id: body.courseId }, select: { id: true, ownerId: true } });
   if (!course) return NextResponse.json({ error: "Không tìm thấy lớp." }, { status: 404 });
-  if (!ownsResource(auth, course.ownerId)) return NextResponse.json({ error: "Bạn không có quyền với lớp này." }, { status: 403 });
+  if (!(await ownsCourseOrSupports(auth, course.id, course.ownerId))) return NextResponse.json({ error: "Bạn không có quyền với lớp này." }, { status: 403 });
 
   const pending = await prisma.fileAsset.count({ where: { ownerId: auth.userId, status: "pending" } });
   if (pending >= MAX_PENDING_PER_OWNER) return NextResponse.json({ error: "Bạn có quá nhiều video đang tải dở. Hãy tải xong hoặc thử lại sau." }, { status: 429 });

@@ -14,10 +14,13 @@ export async function chuLop(): Promise<NguoiQuanLy> {
   return u;
 }
 
-/** /lop-cua-toi/lop-on (bước 5): cờ tắt ⇒ 404; không phải gia sư ⇒ theo cổng gia sư của KiN. Trả null khi gia sư chưa có tài khoản lớp / chưa được phân công môn nào. */
+/** /lop-cua-toi/lop-on (bước 5): cờ tắt ⇒ 404; không phải gia sư ⇒ theo cổng gia sư của KiN. Trả null khi gia sư chưa có tài khoản lớp / chưa được phân công môn nào.
+ *  TACH-QUAN-DAY (30/11/2026, chủ chốt): việc ĐỨNG LỚP (điểm danh, link record) của chủ lớp ôn cũng làm ở khu dạy — chủ lớp (quản trị cấp 1) qua cổng này, thấy mọi môn.
+ *  Trang quản trị /admin/lop-on giữ việc QUẢN LÝ (học sinh, đơn, giáo viên, lịch buổi, hạn học thử). */
 export async function giaoVienLop(path: string): Promise<NguoiQuanLy | null> {
   if (!LOP_ON) notFound();
-  await redirectIfNotTutor(await getSession(), { path });
+  await redirectIfNotTutor(await getSession(), { path, allowAdmin: true });
   const u = await nguoiLopBca();
+  if (u?.vai === "chu") return u;
   return u?.vai === "giao_vien" && u.monIds.length ? u : null;
 }

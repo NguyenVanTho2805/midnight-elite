@@ -1,5 +1,5 @@
 // SCL-C — sổ điểm gọn + duyệt điểm tự khai + giao bài thẳng + Kết quả của học sinh (máy chủ dev + DB riêng, wipe() ở đầu).
-//   P1-1 GET /api/tutor/so-diem: Chủ nhiệm thấy mọi lớp; gia sư A không thấy lớp B; học sinh 403. GET /api/student/ket-qua: học sinh chỉ thấy điểm của mình.
+//   P1-1 GET /api/tutor/so-diem: TACH-QUAN-DAY — quản trị chỉ thấy lớp mình dạy + lớp đang có quyền hỗ trợ (chỉ xem ⇒ 403); gia sư A không thấy lớp B; học sinh 403. GET /api/student/ket-qua: học sinh chỉ thấy điểm của mình.
 //   Q5   POST /api/tutor/so-diem/duyet (form, 303): điểm chờ duyệt không vào báo cáo / bảng xếp hạng đề; duyệt xong mới vào. Sửa / Từ chối. Chỉ chủ lớp / Chủ nhiệm.
 //   P2-2 POST /api/tutor/bai-tap/giao: bài tập không cần chọn bài học; quiz có sẵn gắn vào lớp. POST /api/tutor/so-diem/cham: nhập điểm bài nộp.
 // Chạy: source tools/local-e2e/env.sh && TZ=Asia/Ho_Chi_Minh npx tsx tools/local-e2e/t-so-diem.ts
@@ -46,8 +46,12 @@ async function main() {
   check("lớp không có → 404", (await api("GET", "/api/tutor/so-diem?courseId=khong-co", { as: T })).status === 404);
   const mine = await api("GET", "/api/tutor/so-diem", { as: T });
   check("gia sư: chỉ lớp mình trong danh sách lớp", mine.status === 200 && mine.json.courses.length === 1 && mine.json.courseId === c1.id, mine.json.courses);
+  // TACH-QUAN-DAY: quản trị ở lớp người khác chỉ xem ⇒ không vào sổ điểm; giáo viên mở quyền hỗ trợ ⇒ vào được (như chủ lớp). Ca phá: bỏ nhánh quan_tri trong loadCourseAccess ⇒ ca đầu đỏ.
+  const headNo = await api("GET", `/api/tutor/so-diem?courseId=${x1.id}`, { as: SA });
+  check("quản trị (chỉ xem): sổ điểm lớp gia sư B → 403, danh sách lớp không có lớp người khác", headNo.status === 403 && (await api("GET", "/api/tutor/so-diem", { as: SA })).json.courses.length === 0, headNo.status);
+  await prisma.courseSupportGrant.create({ data: { courseId: x1.id, kind: "giao_vien_mo", grantedById: T2.id, granteeId: null, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
   const head = await api("GET", `/api/tutor/so-diem?courseId=${x1.id}`, { as: SA });
-  check("Chủ nhiệm: thấy MỌI lớp và mở được lớp của gia sư B", head.status === 200 && head.json.courses.length === 2 && head.json.rows.length === 1, [head.status, head.json?.courses]);
+  check("quản trị ĐANG HỖ TRỢ: mở được sổ điểm lớp gia sư B, lớp đó hiện trong danh sách", head.status === 200 && head.json.courses.length === 1 && head.json.rows.length === 1, [head.status, head.json?.courses]);
   const cols = (mine.json.columns as any[]).map(c => `${c.kind}:${c.id}`);
   check("cột = bài tập + quiz + đề Azota của lớp", cols.includes(`bai-tap:${bt!.id}`) && cols.includes("quiz:qz-t") && cols.includes("azota:az-c1") && !cols.includes("azota:az-x1"), cols);
   const r1 = (mine.json.rows as any[]).find(r => r.studentId === s1.id), r2 = (mine.json.rows as any[]).find(r => r.studentId === s2.id);
@@ -77,9 +81,11 @@ async function main() {
   await api("POST", "/api/exam-results", { as: s2, body: { examId: "az-c1", score: 5 } });
   const r2id = (await prisma.examResult.findUniqueOrThrow({ where: { userId_examId: { userId: s2.id, examId: "az-c1" } } })).id;
   check("Sửa điểm vượt tối đa (11) → 303 ?ghi=diem-sai, vẫn chờ duyệt", loc(await api("POST", "/api/tutor/so-diem/duyet", { as: T, ...form({ resultId: r2id, action: "sua", score: "11" }) })).includes("ghi=diem-sai") && (await prisma.examResult.findUnique({ where: { id: r2id } }))?.pendingReview === true);
+  check("quản trị (chỉ xem) duyệt điểm lớp gia sư A → 403", (await api("POST", "/api/tutor/so-diem/duyet", { as: SA, ...form({ resultId: r2id, action: "sua", score: "6,5" }) })).status === 403);
+  await prisma.courseSupportGrant.create({ data: { courseId: c1.id, kind: "giao_vien_mo", grantedById: T.id, granteeId: null, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
   const sa = await api("POST", "/api/tutor/so-diem/duyet", { as: SA, ...form({ resultId: r2id, action: "sua", score: "6,5" }) });
   const r2row = await prisma.examResult.findUnique({ where: { id: r2id } });
-  check("Chủ nhiệm Sửa điểm 6,5 → 303 ?ghi=da-sua; điểm 6,5 đã duyệt", sa.status === 303 && loc(sa).includes("ghi=da-sua") && r2row?.score === 6.5 && r2row.pendingReview === false, r2row);
+  check("quản trị đang hỗ trợ Sửa điểm 6,5 → 303 ?ghi=da-sua; điểm 6,5 đã duyệt", sa.status === 303 && loc(sa).includes("ghi=da-sua") && r2row?.score === 6.5 && r2row.pendingReview === false, r2row);
   await api("POST", "/api/exam-results", { as: s2, body: { examId: "az-c1", score: 10 } });
   check("khai lại ⇒ quay về chờ duyệt", (await prisma.examResult.findUnique({ where: { id: r2id } }))?.pendingReview === true);
   const tc = await api("POST", "/api/tutor/so-diem/duyet", { as: T, ...form({ resultId: r2id, action: "tu-choi" }) });
@@ -126,7 +132,7 @@ async function main() {
   const pg = await api("GET", `/lop-cua-toi/so-diem?lop=${c1.id}`, { as: T });
   check("gia sư mở /lop-cua-toi/so-diem (không cờ) → 200, có bảng", pg.status === 200 && pg.text.includes("data-so-diem"), pg.status);
   const pa = await api("GET", `/lop-cua-toi/so-diem?lop=${x1.id}`, { as: SA });
-  check("Chủ nhiệm mở sổ điểm lớp gia sư B → 200, có tên lớp", pa.status === 200 && pa.text.includes("Hoá 9") && pa.text.includes("data-so-diem"), pa.status);
+  check("quản trị đang hỗ trợ mở sổ điểm lớp gia sư B → 200, có tên lớp", pa.status === 200 && pa.text.includes("Hoá 9") && pa.text.includes("data-so-diem"), pa.status);
   const pd = await api("GET", "/student/diem", { as: s1 });
   check("/student/diem không còn 404", pd.status === 200, pd.status);
   await done();

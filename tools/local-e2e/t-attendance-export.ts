@@ -36,7 +36,8 @@ const INJ = "=cmd|' /C calc'!A0";
   check("học sinh → 403", [401, 403].includes((await api("GET", U(c1.id, "month=2026-09"), { as: S })).status));
   check("gia sư KHÁC (không phải chủ lớp) → 403", (await api("GET", U(c1.id, "month=2026-09"), { as: T2 })).status === 403);
   check("lớp không tồn tại → 404", (await api("GET", U("khong-co-lop", "month=2026-09"), { as: T })).status === 404);
-  check("quản trị cấp 1 xem được lớp bất kỳ → 200", (await api("GET", U(c1.id, "month=2026-09"), { as: SA })).status === 200);
+  // TACH-QUAN-DAY (30/11/2026): xuất điểm danh là việc DẠY (attendance.export chỉ chủ lớp) ⇒ quản trị ở lớp người khác (chỉ xem) bị chặn.
+  check("quản trị cấp 1 ở lớp người khác (chỉ xem) → 403", (await api("GET", U(c1.id, "month=2026-09"), { as: SA })).status === 403);
   check("lỗi cũng không được cache", /no-store/.test((await api("GET", U(c1.id, "month=2026-09"), { as: T2 })).headers.get("cache-control") ?? ""));
 
   section("Tham số");

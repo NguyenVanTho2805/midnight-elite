@@ -238,8 +238,11 @@ async function dl(u: TUser | undefined, id: string, q = "", headers: Record<stri
   await probe("id kiểu ../", S, 404, "..%2f..%2fetc%2fpasswd");
   await probe("chủ lớp", T, 200, F1, r => r.buf.equals(DOCX));
   await probe("đồng giảng đang hiệu lực", CO, 200, F1, r => r.buf.equals(DOCX));
+  // TACH-QUAN-DAY: quản trị ở lớp người khác chỉ xem ⇒ không tải bài nộp của học sinh; giáo viên mở quyền hỗ trợ ⇒ tải được (và vẫn ghi nhật ký như cũ).
+  await probe("quản trị cấp 1 (chỉ xem, chưa có quyền hỗ trợ)", SUP, 403, F1);
+  await prisma.courseSupportGrant.create({ data: { courseId: A.id, kind: "giao_vien_mo", grantedById: T.id, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
   const auditBefore = await prisma.auditLog.count({ where: { action: "submission_file.download" } });
-  await probe("quản trị cấp 1", SUP, 200, F1, r => r.buf.equals(DOCX));
+  await probe("quản trị cấp 1 (đang hỗ trợ)", SUP, 200, F1, r => r.buf.equals(DOCX));
   const audits = await prisma.auditLog.findMany({ where: { action: "submission_file.download" } });
   check("quản trị tải ⇒ đúng MỘT dòng nhật ký submission_file.download, chỉ fileId + assignmentId, KHÔNG tên tệp/tên học sinh", audits.length === auditBefore + 1 && audits.length === 1 && audits[0].resourceId === F1 && audits[0].actorId === SUP.id && !/Nguyen|Toan|Nguyễn/.test(JSON.stringify(audits[0].metadata)) && JSON.stringify(audits[0].metadata).includes(AS.id), audits[0]);
   check("chủ lớp / đồng giảng tải KHÔNG ghi nhật ký (chỉ quản trị trung tâm)", (await prisma.auditLog.count({ where: { action: "submission_file.download" } })) === 1);

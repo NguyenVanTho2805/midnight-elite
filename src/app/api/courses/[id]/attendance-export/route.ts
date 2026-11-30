@@ -5,7 +5,8 @@
 // không bao giờ cache. `month` thiếu → tháng hiện tại (giờ VN); có nhưng sai định dạng → 400.
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, isNextResponse, ownsResource } from "@/lib/auth-guard";
+import { requirePermission, isNextResponse } from "@/lib/auth-guard";
+import { ownsCourseOrSupports } from "@/lib/courseAccessServer"; // TACH-QUAN-DAY: chủ lớp hoặc quản trị đang hỗ trợ
 import { PERMISSIONS } from "@/lib/permissions";
 import { ENROLLMENT_STATUS } from "@/lib/enrollment";
 import { toCsv } from "@/lib/revenue";
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const course = await prisma.course.findUnique({ where: { id }, select: { name: true, ownerId: true } });
   if (!course) return fail(404, "Không tìm thấy lớp");
-  if (!ownsResource(auth, course.ownerId)) return fail(403, "Bạn không có quyền với lớp này");
+  if (!(await ownsCourseOrSupports(auth, id, course.ownerId))) return fail(403, "Bạn không có quyền với lớp này");
 
   const sp = req.nextUrl.searchParams;
   const month = parseExportMonth(sp.get("month"));

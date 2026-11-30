@@ -1,10 +1,10 @@
 // TUT-lich-keo-tha — khung giờ HẰNG TUẦN của các lớp của gia sư, để lưới kéo-thả vẽ "bóng" lớp khác và tính trùng giờ.
 // GET ?courseId=<id> (tuỳ chọn, chỉ 1 lớp) &includeInactive=1 (kèm khung đã tắt).
 // Chỉ trả giờ + tên lớp + hình thức/địa chỉ/ghi chú của khung: KHÔNG joinUrl, KHÔNG học sinh (ghost chỉ cần giờ và tên lớp).
-// Quyền như các route lớp chị em: gia sư đã duyệt thấy lớp của mình; quản trị trung tâm thấy mọi lớp (ownsResource); học sinh / gia sư chờ duyệt 403; khách 401.
+// Quyền như các route lớp chị em: gia sư đã duyệt thấy lớp của mình; quản trị trung tâm XEM mọi lớp (canViewOwnedResource — TACH-QUAN-DAY: chỉ đọc giờ, như GET class-schedules); học sinh / gia sư chờ duyệt 403; khách 401.
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, isNextResponse, ownsResource, ownerScopeWhere } from "@/lib/auth-guard";
+import { requirePermission, isNextResponse, canViewOwnedResource } from "@/lib/auth-guard";
 import { PERMISSIONS } from "@/lib/permissions";
 import { isClassColorKey } from "@/lib/classColor";
 
@@ -22,10 +22,11 @@ export async function GET(req: NextRequest) {
     if (courseId !== null) {
       const c = await prisma.course.findUnique({ where: { id: courseId }, select: { ownerId: true } });
       if (!c) return NextResponse.json({ error: "Không tìm thấy khóa học" }, { status: 404, headers: NO_STORE });
-      if (!ownsResource(auth, c.ownerId)) return NextResponse.json({ error: "Bạn không có quyền với khóa học này" }, { status: 403, headers: NO_STORE });
+      if (!canViewOwnedResource(auth, c.ownerId)) return NextResponse.json({ error: "Bạn không có quyền với khóa học này" }, { status: 403, headers: NO_STORE });
     }
     const courses = await prisma.course.findMany({
-      where: { ...ownerScopeWhere(auth), ...(courseId !== null ? { id: courseId } : {}) },
+      // TACH-QUAN-DAY: không có courseId ⇒ lưới kéo-thả của khu dạy chỉ vẽ lớp CỦA MÌNH (quản trị cũng vậy — không còn bóng mọi lớp của trung tâm).
+      where: courseId !== null ? { id: courseId } : { ownerId: auth.userId },
       orderBy: { createdAt: "desc" },
       select: {
         id: true, name: true, calendarColor: true,

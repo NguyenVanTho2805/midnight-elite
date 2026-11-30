@@ -4,8 +4,9 @@ import { formatScheduleRules, type TutorClassRow } from "@/lib/tutorClassTable";
 import { coverImageOf } from "@/lib/tutorClassRoutes";
 
 /** `tutorId` null = Chủ nhiệm (quản trị trung tâm, SCL-B Q1): MỌI lớp, mỗi dòng kèm gia sư phụ trách. */
-export async function loadTutorClassTable(tutorId: string | null): Promise<{ rows: TutorClassRow[]; totalStudents: number }> {
-  const own = tutorId ? { ownerId: tutorId } : {};
+// TACH-QUAN-DAY: `extraIds` = lớp người này đang có quyền hỗ trợ (quản trị trung tâm) — hiện cùng lớp mình dạy. tutorId null = mọi lớp (chỉ còn dùng ở chỗ khác nếu có).
+export async function loadTutorClassTable(tutorId: string | null, extraIds: string[] = []): Promise<{ rows: TutorClassRow[]; totalStudents: number }> {
+  const own = tutorId ? (extraIds.length ? { OR: [{ ownerId: tutorId }, { id: { in: extraIds } }] } : { ownerId: tutorId }) : {};
   const [courses, byCourse, students, rules, taught] = await Promise.all([
     prisma.course.findMany({ where: own, select: { id: true, name: true, category: true, status: true, classStatus: true, capacity: true, bg: true, ownerId: true, owner: { select: { name: true } } }, orderBy: { createdAt: "desc" } }),
     prisma.enrollment.groupBy({ by: ["courseId"], where: { status: "active", course: own }, _count: { _all: true } }),
