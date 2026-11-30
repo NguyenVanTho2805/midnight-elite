@@ -14,6 +14,7 @@ import { MAX_IMAGE_PAGES } from "@/lib/imagePdf";
 import { NOP_TEP_MAX_BYTES, NOP_TEP_MAX_FILES } from "@/lib/nopTep";
 import { deadlineLine, type TodoCard } from "@/lib/studentClassPage";
 import { examTarget } from "@/components/student/shared";
+import { DropZone } from "@/components/DropZone";
 
 const svg = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
 export const IconBaiTap = () => <svg {...svg}><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1M9 12l2 2 4-4" /></svg>;
@@ -132,13 +133,23 @@ export function NopNhanh({ assignmentId, title, primary, ve = "lop" }: { assignm
       setErr(e instanceof Error && e.message ? e.message : "Chưa gửi được bài. Kiểm tra mạng rồi bấm Gửi lại.");
     } finally { setBusy(b => (b === "Đang nộp bài…" ? b : null)); }
   }
-  const pick = (e: ChangeEvent<HTMLInputElement>) => {
-    const fs = Array.from(e.target.files ?? []); e.target.value = "";
+  const take = (fs: File[]) => {
     if (!fs.length) return;
     done.current = new Set(); setFiles(fs); void run(fs, true);
   };
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
+    const fs = Array.from(e.target.files ?? []); e.target.value = "";
+    take(fs);
+  };
+  // Kéo thả trên máy tính = bấm "Nộp bài" rồi chọn tệp. Thả không qua accept của ô chọn ⇒ lọc tay: chỉ ảnh và PDF.
+  const drop = (fs: File[]) => {
+    const ok = fs.filter(f => f.type.startsWith("image/") || f.type === "application/pdf");
+    if (!ok.length) { setErr("Chỉ nhận ảnh chụp vở hoặc tệp PDF."); return; }
+    take(ok);
+  };
   const id = nopInputId(assignmentId);
   return (
+    <DropZone onFiles={drop} disabled={!!busy} className="rounded-[var(--kin-bo-md)]">
     <div data-nop-nhanh={assignmentId}>
       <p className="mb-2 text-[length:var(--kin-co-goc)] text-[var(--kin-chu-phu)]">Ảnh chụp vở hoặc tệp PDF</p>
       <input id={id} type="file" accept="image/*,application/pdf" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={pick} data-nop-nhanh-input="" />
@@ -155,6 +166,7 @@ export function NopNhanh({ assignmentId, title, primary, ve = "lop" }: { assignm
         </div>
       )}
     </div>
+    </DropZone>
   );
 }
 

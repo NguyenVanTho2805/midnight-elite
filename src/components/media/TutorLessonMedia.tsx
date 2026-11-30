@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { checkLinkForSlot, type MediaSlot } from "@/lib/mediaLink";
 import { validateVideoUpload, formatMegabytes, VIDEO_UPLOAD_NOTICE, VIDEO_EXTS, type VideoUploadConfig } from "@/lib/mediaStorage";
+import { DropZone } from "@/components/DropZone";
 
 const ctl: React.CSSProperties = { minHeight: 44, borderRadius: 8, border: "1px solid var(--kin-vien-thuong)", background: "var(--kin-nen-trang)", color: "var(--kin-chu-chinh)" };
 const btnPrimary: React.CSSProperties = { minHeight: 44, borderRadius: 8, background: "var(--kin-nhan-nen)", color: "var(--kin-nhan-chu-tren-nen)" };
@@ -155,8 +156,10 @@ export function VideoUploadBox({ courseId, onUploaded }: { courseId: string; onU
   }
 
   const uploading = st.phase === "uploading";
+  // Kéo thả video vào cả khung = bấm "Tải video từ máy lên": cùng đi qua start() (kiểm loại, dung lượng, ô xác nhận). Chỉ lấy tệp đầu, như ô chọn.
   return (
-    <div className="mt-3 p-3 space-y-2" style={{ border: "1px dashed var(--kin-vien-thuong)", borderRadius: 12, background: "var(--kin-nen-bang)" }}>
+    <DropZone onFiles={files => { if (files[0]) void start(files[0]); }} disabled={uploading}
+      className="mt-3 p-3 space-y-2" style={{ border: "1px dashed var(--kin-vien-thuong)", borderRadius: 12, background: "var(--kin-nen-bang)" }}>
       <p className="text-xs font-bold" style={{ color: "var(--kin-chu-chinh)" }}>{VIDEO_UPLOAD_NOTICE.title}</p>
       <ul className="text-xs space-y-1 list-disc pl-4" style={{ color: "var(--kin-chu-mo)" }}>
         {VIDEO_UPLOAD_NOTICE.lines.map(l => <li key={l}>{l}</li>)}
@@ -169,7 +172,7 @@ export function VideoUploadBox({ courseId, onUploaded }: { courseId: string; onU
       <button type="button" disabled={uploading || !confirmed} onClick={() => fileRef.current?.click()} className="px-5 text-sm font-bold" style={{ ...btnPrimary, opacity: uploading || !confirmed ? 0.5 : 1 }}>
         {uploading ? "Đang tải video…" : "Tải video từ máy lên"}
       </button>
-      <p className="text-xs" style={{ color: "var(--kin-chu-mo)" }}>Nhận {VIDEO_EXTS.map(e => "." + e).join(", ")} · tối đa {formatMegabytes(vcfg.maxBytes)}.</p>
+      <p className="text-xs" style={{ color: "var(--kin-chu-mo)" }}>Hoặc kéo thả video vào khung này. Nhận {VIDEO_EXTS.map(e => "." + e).join(", ")} · tối đa {formatMegabytes(vcfg.maxBytes)}.</p>
       {st.phase === "uploading" && (
         <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={st.pct} aria-label={`Đang tải ${st.name}`}>
           <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--kin-vien-thuong)" }}><div className="h-full" style={{ width: `${st.pct}%`, background: "var(--kin-nhan-nen)", transition: "width .2s" }} /></div>
@@ -177,7 +180,7 @@ export function VideoUploadBox({ courseId, onUploaded }: { courseId: string; onU
         </div>
       )}
       {st.phase === "error" && <p role="alert" className="text-xs font-semibold" style={{ color: "var(--kin-tt-chu-loi)" }}>{st.message}</p>}
-    </div>
+    </DropZone>
   );
 }
 

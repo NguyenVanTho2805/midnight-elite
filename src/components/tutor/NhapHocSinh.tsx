@@ -12,6 +12,7 @@ import { AGE_GROUP_LABEL, type ConsentParty } from "@/lib/consentPolicy";
 import ConsentBox, { EMPTY_CONSENT, consentBody, type ConsentValue } from "@/components/tutor/ConsentBox";
 import { SelectField, jfetch } from "@/components/tutor/studentUi";
 import { KIN_FIELD, KIN_LABEL } from "@/components/kin/PageLayout";
+import { DropZone } from "@/components/DropZone";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Mode = "dan" | "tep" | "lich";
@@ -112,10 +113,16 @@ export default function NhapHocSinh() {
           </div>
         ) : (
           <div className="grid gap-4">
-            <div>
-              <label htmlFor="nhap-file" className={`${KIN_LABEL} mb-2`}>Chọn tệp</label>
+            {/* Kéo thả: gán tệp vào chính ô chọn (DataTransfer) để ô hiện đúng tên tệp; loại tệp do máy chủ kiểm lúc "Xem trước", như khi bấm chọn. */}
+            <DropZone className="rounded-[var(--kin-bo-md)]" onFiles={fs => {
+              const f = fs[0];
+              if (!f) return;
+              if (fileRef.current) { try { const dt = new DataTransfer(); dt.items.add(f); fileRef.current.files = dt.files; } catch { /* trình duyệt cũ: vẫn giữ tệp trong state */ } }
+              setFile(f); setPreview(null);
+            }}>
+              <label htmlFor="nhap-file" className={`${KIN_LABEL} mb-2`}>Chọn tệp hoặc kéo thả vào đây</label>
               <input id="nhap-file" ref={fileRef} type="file" accept=".csv,.tsv,.txt,.xlsx" onChange={e => { setFile(e.target.files?.[0] ?? null); setPreview(null); }} className={`${KIN_FIELD} py-2`} />
-            </div>
+            </DropZone>
             <div>
               <label htmlFor="nhap-text2" className={`${KIN_LABEL} mb-2`}>Hoặc dán nội dung</label>
               <textarea id="nhap-text2" value={text} onChange={e => { setText(e.target.value); setPreview(null); }} rows={5} disabled={!!file} className={`${KIN_FIELD} py-2 leading-5`} />

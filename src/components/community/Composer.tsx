@@ -3,7 +3,8 @@
 // Một nút đặc duy nhất: "Đăng". Không chữ về xu / ví; không đọc phần thưởng trả về. Bấm đúp không ra hai bài (khoá bằng ref).
 import { useRef, useState } from "react";
 import { KinButton } from "@/components/kin";
-import { uploadMany, uploadToCloudinary } from "@/lib/cloudinary";
+import { cloudinaryConfigured, uploadMany, uploadToCloudinary } from "@/lib/cloudinary";
+import { DropZone } from "@/components/DropZone";
 import type { FeedItem } from "@/lib/communityTypes";
 import { CommunityAvatar } from "./Avatar";
 import { ImagePicker } from "./ImagePicker";
@@ -17,6 +18,10 @@ const TOPICS = [
   { key: "tai-lieu", label: "Tài liệu" },
   { key: "goc-vui", label: "Góc vui" },
 ] as const;
+
+const MAX_IMAGES = 4;
+// Cùng danh sách với accept của ô "Tệp" (thả tệp không qua accept nên lọc tay theo đuôi).
+const DOC_EXT = /\.(pdf|doc|docx|xlsx|pptx|txt)$/i;
 
 const field = "w-full rounded-[var(--kin-bo-md)] border border-[var(--kin-vien-o-nhap)] bg-[var(--kin-nen-trang)] px-3 py-2.5 text-[length:var(--kin-co-body)] text-[var(--kin-chu-chinh)] placeholder:text-[var(--kin-chu-mo)]";
 
@@ -98,10 +103,23 @@ export function Composer({ userName, scopes, onPosted, lockCourseId }: { userNam
   }
 
   const busy = phase !== "idle";
+  // Kéo thả vào ô soạn (chỉ Bài viết — Câu hỏi không đính kèm): ảnh → ô Ảnh (tối đa 4), tệp tài liệu → ô Tệp (một tệp). Loại khác bỏ qua và báo.
+  function onDropFiles(fs: File[]) {
+    const imgs = fs.filter(f => f.type.startsWith("image/"));
+    const docs = fs.filter(f => !f.type.startsWith("image/") && DOC_EXT.test(f.name));
+    let skipped = fs.length - imgs.length - docs.length;
+    if (imgs.length) {
+      const take = cloudinaryConfigured ? Math.max(0, Math.min(imgs.length, MAX_IMAGES - images.length)) : 0;
+      if (take) setImages(p => [...p, ...imgs.slice(0, take)].slice(0, MAX_IMAGES));
+      skipped += imgs.length - take;
+    }
+    if (docs.length) { if (!file) setFile(docs[0]); skipped += file ? docs.length : docs.length - 1; }
+    setError(skipped > 0 ? "Chỉ đính kèm được tối đa 4 ảnh và một tệp PDF, Word, Excel, PowerPoint hoặc txt." : "");
+  }
   return (
     <form className="kc-card" data-kc-composer="open" onSubmit={e => { e.preventDefault(); void submit(); }}>
       <div className="kc-col1"><CommunityAvatar label={userName} /></div>
-      <div className="kc-body flex flex-col gap-3">
+      <DropZone className="kc-body flex flex-col gap-3" onFiles={onDropFiles} disabled={busy || kind !== "post"}>
         <div role="radiogroup" aria-label="Loại bài" className="flex gap-2">
           {([["post", "Bài viết"], ["question", "Câu hỏi"]] as const).map(([k, l]) => (
             <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => { setKind(k); setError(""); }}
@@ -123,7 +141,7 @@ export function Composer({ userName, scopes, onPosted, lockCourseId }: { userNam
                   className="kc-nav-item kc-focus">{t.label}</button>
               ))}
             </div>
-            <ImagePicker files={images} onChange={setImages} max={4} disabled={busy} />
+            <ImagePicker files={images} onChange={setImages} max={MAX_IMAGES} disabled={busy} />
             <div className="flex items-center gap-2 flex-wrap">
               <button type="button" className="kc-act" style={{ marginLeft: -10 }} onClick={() => fileRef.current?.click()} disabled={busy || !!file}>
                 <ClipIcon /><span>{file ? file.name.slice(0, 24) : "Tệp"}</span>
@@ -155,7 +173,7 @@ export function Composer({ userName, scopes, onPosted, lockCourseId }: { userNam
             <KinButton type="submit" loading={busy} loadingLabel={phase === "upload" ? "Đang tải ảnh…" : "Đang đăng…"}>Đăng</KinButton>
           </div>
         </div>
-      </div>
+      </DropZone>
     </form>
   );
 }
