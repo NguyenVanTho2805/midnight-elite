@@ -70,7 +70,11 @@ const body = (o: Record<string, unknown> = {}) => ({
   const cap = await put({ capacity: 30, classStatus: "paused" }, "PATCH");
   check("PATCH chỉ đổi sức chứa / trạng thái lớp (không có giá) vẫn 200", cap.status === 200 && cap.json.capacity === 30, cap.json);
   const sup2 = await api("PUT", `/api/courses/${mine.id}`, { as: SUP, body: { price: 90_000_000 } });
-  check("quản trị sửa giá 90 triệu → vẫn 200 (hành vi cũ)", sup2.status === 200 && sup2.json.price === 90_000_000, sup2.json);
+  // TACH-QUAN-DAY: quản trị không sửa lớp của gia sư khác (ownsResource) ⇒ 403, giá giữ nguyên. Trần giá vẫn chỉ áp cho vai gia sư (lớp của chính quản trị: không trần).
+  check("quản trị sửa giá lớp của gia sư → 403, giá giữ nguyên", sup2.status === 403 && (await prisma.course.findUnique({ where: { id: mine.id } }))?.price !== 90_000_000, sup2.json);
+  const supOwn = await mkCourse(SUP.id, { name: "Lớp của quản trị" });
+  const sup3 = await api("PUT", `/api/courses/${supOwn.id}`, { as: SUP, body: { price: 90_000_000 } });
+  check("quản trị sửa giá 90 triệu ở lớp CỦA MÌNH → 200 (trần chỉ áp cho vai gia sư)", sup3.status === 200 && sup3.json.price === 90_000_000, sup3.json);
 
   section("Lớp cũ có giá vượt trần (tạo trước khi có trần): vẫn sửa được phần khác");
   const old0 = await mkCourse(T.id, { name: "Lớp cũ giá cao" });

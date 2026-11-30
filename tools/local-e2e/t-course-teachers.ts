@@ -136,7 +136,8 @@ const moneySnapshot = async () => `${await prisma.feeCharge.count()}/${await pri
   check("P chờ duyệt không có dòng CourseTeacher", (await prisma.courseTeacher.count({ where: { userId: P.id } })) === 0);
   const self = await api("POST", `/api/tutor/lop/${K1.id}/giao-vien`, { as: O, body: { email: O.email, role: "co_teacher" } });
   const ownerInv = await api("POST", `/api/tutor/lop/${K1.id}/giao-vien`, { as: ADM, body: { email: O.email, role: "co_teacher" } });
-  check("quản trị mời CHỦ lớp ⇒ 200 cùng body chung (không 409 ALREADY_IN_COURSE: chống dò)", ownerInv.status === 200 && JSON.stringify(ownerInv.json) === ref, ownerInv.json);
+  // TACH-QUAN-DAY: quản trị ở lớp người khác chỉ xem ⇒ không mời giáo viên (teacher.invite chỉ chủ lớp / quản trị đang hỗ trợ).
+  check("quản trị (chỉ xem) mời giáo viên vào lớp người khác ⇒ 403 ROLE_FORBIDDEN", ownerInv.status === 403 && J(ownerInv).code === "ROLE_FORBIDDEN", ownerInv.json);
   check("chủ mời chính mình ⇒ 409 ALREADY_IN_COURSE (người gọi chính là chủ nên không lộ gì)", self.status === 409 && J(self).code === "ALREADY_IN_COURSE", self.json);
   check("email sai định dạng ⇒ 400; vai sai ⇒ 400; môn quá dài ⇒ 400",
     (await api("POST", `/api/tutor/lop/${K1.id}/giao-vien`, { as: O, body: { email: "abc", role: "co_teacher" } })).status === 400
@@ -432,7 +433,12 @@ const moneySnapshot = async () => `${await prisma.feeCharge.count()}/${await pri
   ])).every(r => r.status === 403));
   check("khách 401 / học sinh 403 / chờ duyệt 403 / bị khoá 403 ở route M (students)", (await api("GET", `/api/courses/${K1.id}/students`, { as: guest })).status === 401
     && (await api("GET", `/api/courses/${K1.id}/students`, { as: H })).status === 403 && (await api("GET", `/api/courses/${K1.id}/students`, { as: P })).status === 403 && (await api("GET", `/api/courses/${K1.id}/students`, { as: B })).status === 403);
-  check("quản trị trung tâm vẫn xem được students của K1 với đủ liên hệ", J(await api("GET", `/api/courses/${K1.id}/students`, { as: ADM })).students?.every((s: any) => s.email));
+  // TACH-QUAN-DAY: quản trị (chỉ xem) thấy danh sách nhưng KHÔNG thấy liên hệ; giáo viên mở quyền hỗ trợ ⇒ thấy đủ.
+  const admView = J(await api("GET", `/api/courses/${K1.id}/students`, { as: ADM }));
+  check("quản trị (chỉ xem) thấy danh sách học viên K1 nhưng không có email / SĐT", Array.isArray(admView.students) && admView.students.length > 0 && admView.students.every((s: any) => !s.email && !s.phone), admView);
+  const grantK1 = await prisma.courseSupportGrant.create({ data: { courseId: K1.id, kind: "giao_vien_mo", grantedById: O.id, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
+  check("quản trị ĐANG HỖ TRỢ thấy students của K1 với đủ liên hệ", J(await api("GET", `/api/courses/${K1.id}/students`, { as: ADM })).students?.every((s: any) => s.email));
+  await prisma.courseSupportGrant.update({ where: { id: grantK1.id }, data: { revokedAt: new Date() } });
 
   section("T — tiền: đồng giảng và bộ môn không thấy / không ghi ở MỌI route tiền");
   const T: [string, string, unknown?][] = [

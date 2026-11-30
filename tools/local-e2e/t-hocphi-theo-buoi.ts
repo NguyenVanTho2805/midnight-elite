@@ -98,6 +98,9 @@ const notifs = (userId: string, type = "course_fee_override") => prisma.notifica
   section("3. Quản trị ghi đè + AuditLog + đúng 1 thông báo");
   await enroll(S1, c1.id);
   const c2 = await createCourse(A, { feeRate: 100_000 }); // lớp thứ hai của A, cho admin_content
+  // TACH-QUAN-DAY: quản trị chỉ xem ⇒ không đụng tiền lớp của gia sư (403); giáo viên mở quyền hỗ trợ ⇒ quản trị ghi đè được như trước (các ca bên dưới giữ nguyên).
+  check("quản trị (chỉ xem) xem trước đơn giá lớp của A → 403", (await api("POST", FR(c1.id), { as: SUP, body: { action: "preview_class", rate: 180_000, effectiveFrom: today } })).status === 403);
+  for (const cid of [c1.id, c2.id]) await prisma.courseSupportGrant.create({ data: { courseId: cid, kind: "giao_vien_mo", grantedById: A.id, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
   const pv = await api("POST", FR(c1.id), { as: SUP, body: { action: "preview_class", rate: 180_000, effectiveFrom: today } });
   check("preview_* → 200, applied=false, KHÔNG audit, KHÔNG thông báo", pv.status === 200 && pv.json.applied === false && (await audits(c1.id, "course_fee.set_rate")).length === 0 && (await notifs(A.id)).length === 0, pv.json);
   const o1 = await api("POST", FR(c1.id), { as: SUP, body: setBody(180_000) });
@@ -140,6 +143,8 @@ const notifs = (userId: string, type = "course_fee_override") => prisma.notifica
   check("buổi chốt tháng M2 → 1 dòng 100.000, đã vào phiếu", s4.res.status === 200 && ch4.length === 1 && ch4[0].amount === 100_000 && ch4[0].invoiceId !== null && (inv4 as any).ok !== false, { ch4, inv4 });
   const snap = JSON.stringify(ch4.map(c => [c.id, c.amount, c.rate, c.invoiceId, c.updatedAt.toISOString()]));
   const inv4db = await prisma.tuitionInvoice.findFirstOrThrow({ where: { studentId: S2.id } });
+  // TACH-QUAN-DAY: quản trị đổi đơn giá lớp của gia sư chỉ khi giáo viên mở quyền hỗ trợ.
+  await prisma.courseSupportGrant.create({ data: { courseId: c4.id, kind: "giao_vien_mo", grantedById: A.id, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
   const o4 = await api("POST", FR(c4.id), { as: SUP, body: { action: "set_class", rate: 300_000, effectiveFrom: `${M2}-01` } });
   const after4 = await charges({ courseId: c4.id });
   check("quản trị đổi đơn giá lùi về đầu M2 → dòng đã vào phiếu giữ nguyên từng byte, phiếu không đổi", o4.status === 200 && JSON.stringify(after4.map(c => [c.id, c.amount, c.rate, c.invoiceId, c.updatedAt.toISOString()])) === snap && (await prisma.tuitionInvoice.findUniqueOrThrow({ where: { id: inv4db.id } })).amountDue === inv4db.amountDue, { o4: o4.json });

@@ -101,11 +101,16 @@ export default function TutorShell({
   // Module ẩn theo CỜ không tính: gia sư không bật lại được ở Cài đặt nên không mời "Thêm module".
   const hiddenCount = OPTIONAL_TUTOR_MODULES.filter(k => tutorModuleAllowed(k) && !visible.some(m => m.key === k)).length;
   const home = head ? TUTOR_HOME_NO_INBOX : landingPath("admin", "teacher");
-  const homeLabel = head ? "KiN — Lớp của trung tâm" : featureOn("HOP_VIEC") ? "KiN — Hộp việc của gia sư" : "KiN — Lớp của gia sư";
+  // TACH-QUAN-DAY: khu dạy của quản trị trung tâm chỉ còn lớp họ dạy (+ lớp đang hỗ trợ), không còn "mọi lớp của trung tâm".
+  const homeLabel = head ? "KiN — Lớp bạn dạy" : featureOn("HOP_VIEC") ? "KiN — Hộp việc của gia sư" : "KiN — Lớp của gia sư";
 
   // B1: Hộp việc là trang chủ duy nhất; "Tổng quan" chỉ còn trong bảng Khác khi gia sư đã tắt Hộp việc (khi đó đó là lối duy nhất tới các con số).
   const hopViecOn = visible.some(m => m.key === "hop-viec");
-  const groups: MoreGroup[] = head ? [{ title: "Quản lý", links: manage ?? [] }] : [
+  const groups: MoreGroup[] = head ? [
+    // TACH-QUAN-DAY: chủ lớp ôn đứng lớp (điểm danh, link record) ở đây; việc quản lý lớp ôn ở trang quản trị.
+    { title: "Dạy học", links: lopOn ? [{ label: "Lớp ôn", href: "/lop-cua-toi/lop-on", icon: "lich" }] : [] },
+    { title: "Quản lý", links: manage ?? [] },
+  ] : [
     // DG: "Tổng quan" đi cùng cờ HOP_VIEC (route /lop-cua-toi/tong-quan chặn khi cờ tắt) — chỉ thêm khi gia sư TỰ tắt module Hộp việc lúc cờ đang mở.
     ...MORE_BASE.map((g, i) => i === 0 && !hopViecOn && !isLinkHidden("/lop-cua-toi/tong-quan")
       ? { ...g, links: [{ label: "Tổng quan", href: "/lop-cua-toi/tong-quan", icon: "bao-cao" }, ...g.links] }

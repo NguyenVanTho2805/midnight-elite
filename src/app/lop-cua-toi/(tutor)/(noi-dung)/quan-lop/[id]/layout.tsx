@@ -16,7 +16,7 @@ import TutorContentTabs from "@/components/tutor/TutorContentTabs";
 const LIST_HREF = "/lop-cua-toi/lop";
 
 /** Màn thay cho cả trang lớp khi không có lớp / không có quyền. Chỉ chữ cố định — không dữ liệu lớp. */
-function ClassNotice({ title, hint, code }: { title: string; hint: string; code: "not-found" | "forbidden" }) {
+function ClassNotice({ title, hint, code, adminHref }: { title: string; hint: string; code: "not-found" | "forbidden" | "quan-tri"; adminHref?: string }) {
   return (
     <section data-class-gate={code} className="mx-auto max-w-xl rounded-xl border border-[var(--kin-vien-thuong)] bg-[var(--kin-nen-bang)] p-6 text-center">
       <h1 className="text-h3 font-bold text-[var(--kin-chu-chinh)]">{title}</h1>
@@ -25,6 +25,8 @@ function ClassNotice({ title, hint, code }: { title: string; hint: string; code:
         style={{ background: "var(--kin-nhan-nen)", color: "var(--kin-chu-tren-nut-chinh)" }}>
         Về danh sách lớp
       </Link>
+      {/* <a> thường: /admin/* ở tên miền chính được proxy chuyển sang tên miền quản trị. */}
+      {adminHref && <a href={adminHref} data-class-gate-admin className="mt-4 ml-3 inline-flex min-h-[44px] items-center rounded-lg border border-[var(--kin-vien-thuong)] px-4 text-sm font-semibold text-[var(--kin-chu-chinh)]">Xem ở trang quản trị</a>}
     </section>
   );
 }
@@ -34,6 +36,11 @@ export default async function QuanLopLayout({ children, params }: { children: Re
   const session = await redirectIfNotTutor(await getSession(), { allowAdmin: true, path: classBase(id), adminTo: "/admin" });
   const gate = await loadClassHead(session, id);
   if (!gate.ok) {
+    if (gate.reason === "quan_tri") {
+      // TACH-QUAN-DAY: khu dạy chỉ cho lớp mình dạy. Lớp người khác: xem ở trang quản trị; cần sửa giúp thì giáo viên mở quyền hỗ trợ (hoặc quản trị cấp 1 mở khẩn).
+      return <ClassNotice code="quan-tri" adminHref={`/admin/khoa-hoc/${encodeURIComponent(id)}`} title="Lớp này của giáo viên khác"
+        hint="Khu dạy chỉ mở lớp bạn dạy. Xem lớp này ở trang quản trị. Muốn vào sửa giúp, nhờ giáo viên bấm “Cho quản trị vào hỗ trợ” trong Cài đặt lớp, hoặc quản trị cấp 1 mở hỗ trợ khẩn." />;
+    }
     return gate.reason === "not_found"
       ? <ClassNotice code="not-found" title="Không tìm thấy lớp" hint="Lớp này không có hoặc đã bị xoá. Cô quay lại danh sách lớp để chọn lớp khác." />
       : <ClassNotice code="forbidden" title="Bạn không có quyền với lớp này" hint="Lớp này không thuộc về cô. Cô quay lại danh sách lớp của mình." />;

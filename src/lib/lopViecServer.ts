@@ -3,6 +3,7 @@
 // courseAccess `score.write`), còn thanh bên thêm cả lớp mình đồng giảng. Tên học sinh chỉ trả cho người có quyền đó (trang gọi đã kiểm vai).
 import { prisma } from "@/lib/prisma";
 import { isCenterAdmin, type GateSession } from "@/lib/tutorGate";
+import { managedCourseIds } from "@/lib/courseAccessServer";
 import { classAccentFor } from "@/lib/classColor";
 import { vnDateKeyOf } from "@/lib/classSessions";
 import { vnDayStart } from "@/lib/unmarkedDaily";
@@ -14,23 +15,26 @@ const MAX_ROWS = 2000;
 
 export interface RailClass { id: string; name: string; color: string; students: number; ownerName: string | null; owned: boolean }
 
-/** Lớp cho thanh bên: gia sư = lớp mình làm chủ + lớp đồng giảng đang hoạt động; Chủ nhiệm = mọi lớp. Mới tạo trước. */
+/** Lớp cho thanh bên: lớp mình làm chủ + lớp đồng giảng đang hoạt động; quản trị trung tâm thêm lớp đang có quyền hỗ trợ và lớp của trung tâm (không chủ)
+ *  (TACH-QUAN-DAY — managedCourseIds, không còn "mọi lớp"). Mới tạo trước. */
 export async function loadRailClasses(s: Who): Promise<RailClass[]> {
   const head = isCenterAdmin(s);
+  const helping = head ? await managedCourseIds(s) : [];
   const rows = await prisma.course.findMany({
-    where: head ? {} : { OR: [{ ownerId: s.userId }, { courseTeachers: { some: { userId: s.userId, status: "active" } } }] },
+    where: { OR: [{ ownerId: s.userId }, { courseTeachers: { some: { userId: s.userId, status: "active" } } }, ...(helping.length ? [{ id: { in: helping } }] : [])] },
     select: { id: true, name: true, calendarColor: true, ownerId: true, owner: { select: { name: true } }, _count: { select: { enrollments: { where: { status: "active" } } } } },
     orderBy: { createdAt: "desc" }, take: MAX_CLASSES,
   });
   return rows.map(c => ({
     id: c.id, name: c.name, color: classAccentFor(c.id, c.calendarColor), students: c._count.enrollments,
-    ownerName: head ? (c.owner?.name ?? null) : null, owned: head || c.ownerId === s.userId,
+    ownerName: head && c.ownerId !== s.userId ? (c.owner?.name ?? null) : null, owned: c.ownerId === s.userId || helping.includes(c.id),
   }));
 }
 
-/** Id các lớp có việc của người này (chủ lớp; Chủ nhiệm mọi lớp). */
+/** Id các lớp có việc của người này: lớp mình làm chủ; quản trị trung tâm thêm lớp của trung tâm (không chủ — không ai khác nhận việc của lớp đó).
+ *  TACH-QUAN-DAY: Hộp việc là việc DẠY — không còn mọi lớp, và không gồm lớp chỉ đang hỗ trợ tạm (việc đó vẫn của giáo viên chủ lớp). */
 export async function inboxCourseIds(s: Who): Promise<string[]> {
-  const rows = await prisma.course.findMany({ where: isCenterAdmin(s) ? {} : { ownerId: s.userId }, select: { id: true }, orderBy: { createdAt: "desc" }, take: MAX_CLASSES });
+  const rows = await prisma.course.findMany({ where: isCenterAdmin(s) ? { OR: [{ ownerId: s.userId }, { ownerId: null }] } : { ownerId: s.userId }, select: { id: true }, orderBy: { createdAt: "desc" }, take: MAX_CLASSES });
   return rows.map(r => r.id);
 }
 

@@ -3,7 +3,8 @@
 //   POST { userId } — chỉ khi em đã được điểm danh ở buổi này.
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, isNextResponse, ownsResource } from "@/lib/auth-guard";
+import { requirePermission, isNextResponse } from "@/lib/auth-guard";
+import { ownsCourseOrSupports } from "@/lib/courseAccessServer"; // TACH-QUAN-DAY: chủ lớp hoặc quản trị đang hỗ trợ
 import { PERMISSIONS } from "@/lib/permissions";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!session) return NextResponse.json({ error: "Không tìm thấy buổi" }, { status: 404 });
   const course = await prisma.course.findUnique({ where: { id: session.courseId }, select: { ownerId: true } });
   if (!course) return NextResponse.json({ error: "Lớp không còn tồn tại" }, { status: 404 });
-  if (!ownsResource(auth, course.ownerId)) return NextResponse.json({ error: "Bạn không có quyền với lớp này" }, { status: 403 });
+  if (!(await ownsCourseOrSupports(auth, session.courseId, course.ownerId))) return NextResponse.json({ error: "Bạn không có quyền với lớp này" }, { status: 403 });
 
   const body = await req.json().catch(() => null) as { userId?: unknown } | null;
   if (typeof body?.userId !== "string" || !body.userId) return NextResponse.json({ error: "Thiếu userId" }, { status: 400 });

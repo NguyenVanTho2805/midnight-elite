@@ -1,11 +1,13 @@
 // SCL-C (21/11/2026, P1-1) — sổ điểm gọn (phần chạm DB): bảng học sinh × bài của MỘT lớp. Cột = bài tập nộp tệp (Assignment của các bài trong lớp)
 // + đề gắn lớp (quiz có câu hỏi, đề Azota không câu hỏi). Ô = điểm hoặc chữ trạng thái (src/lib/soDiem.ts). Điểm quiz tự luận đang giữ (examHold) ⇒ "Chờ chấm".
-// Ai thấy lớp nào: Chủ nhiệm (quản trị trung tâm) mọi lớp; gia sư chỉ lớp mình làm chủ (Course.ownerId); học sinh chỉ dòng của mình (loadStudentResults).
+// Ai thấy lớp nào: người dạy chỉ lớp mình làm chủ (Course.ownerId); TACH-QUAN-DAY: quản trị trung tâm thêm lớp đang có quyền hỗ trợ (không còn mọi lớp);
+// học sinh chỉ dòng của mình (loadStudentResults).
 import { prisma } from "@/lib/prisma";
+import { managedCourseIds } from "@/lib/courseAccessServer";
 import { isEnrollmentActive } from "@/lib/enrollment";
 import { dropHeldResults } from "@/lib/examHold";
 import { PUBLISHED_ONLY } from "@/lib/lessonStatus";
-import { isCenterAdmin, type GateSession } from "@/lib/tutorGate";
+import type { GateSession } from "@/lib/tutorGate";
 import { assignmentCell, examCell, type Cell, type Column } from "@/lib/soDiem";
 import { vnDateKeyOf } from "@/lib/classSessions";
 
@@ -15,9 +17,10 @@ const MAX_COLUMNS = 60;
 export type GradeCell = Cell & { submissionId?: string; resultId?: string };
 export interface GradeRow { studentId: string; name: string; cells: Record<string, GradeCell> }
 
-/** Lớp người này được mở sổ điểm. */
+/** Lớp người này được mở sổ điểm: lớp mình làm chủ + (quản trị trung tâm) lớp đang có quyền hỗ trợ và lớp của trung tâm (managedCourseIds). TACH-QUAN-DAY: sổ điểm là việc dạy, không còn "mọi lớp". */
 export async function gradebookCourses(s: GateSession & { userId: string }): Promise<{ id: string; name: string }[]> {
-  return prisma.course.findMany({ where: isCenterAdmin(s) ? {} : { ownerId: s.userId }, select: { id: true, name: true }, orderBy: { createdAt: "desc" }, take: 200 });
+  const helping = await managedCourseIds(s);
+  return prisma.course.findMany({ where: helping.length ? { OR: [{ ownerId: s.userId }, { id: { in: helping } }] } : { ownerId: s.userId }, select: { id: true, name: true }, orderBy: { createdAt: "desc" }, take: 200 });
 }
 
 async function loadGrid(courseId: string, userIds: string[], learner: boolean): Promise<{ columns: Column[]; cells: Map<string, Record<string, GradeCell>> }> {

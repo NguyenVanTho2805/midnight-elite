@@ -195,13 +195,16 @@ const post = (courseId: string, as: Parameters<typeof api>[2] extends infer O ? 
   check("học sinh ĐÃ ghi danh vẫn thấy đủ", leaks((await api("GET", `/api/courses/${A.id}`, { as: S })).json));
   check("gia sư LỚP KHÁC xem /api/courses/<A> không thấy link", !leaks((await api("GET", `/api/courses/${A.id}`, { as: T2 })).json));
 
-  section("SCL-B · Chủ nhiệm sửa giáo trình lớp của gia sư khác");
-  // Phá cố ý: trả lại chốt `if (acc.role === "admin") return 403` trong courseAccessServer.requireCurriculumAccess → hai ca đầu đỏ.
-  const LB2 = await prisma.lesson.create({ data: { id: `les-${stamp}-${++seq}`, code: "B9", title: "Bài Chủ nhiệm soạn", type: "document", order: 9, chapterId: tB.chapter.id, isLocked: false, isFree: false, documents: "[]" } });
+  section("TACH-QUAN-DAY · quản trị sửa giáo trình lớp của gia sư khác: chỉ khi đang có quyền hỗ trợ");
+  // Phá cố ý: cho vai quan_tri content.edit.own trong courseAccess.ts → ca "chỉ xem → 403" đỏ; bỏ nhánh quyền hỗ trợ trong loadCourseAccess → hai ca sau đỏ.
+  const LB2 = await prisma.lesson.create({ data: { id: `les-${stamp}-${++seq}`, code: "B9", title: "Bài quản trị soạn giúp", type: "document", order: 9, chapterId: tB.chapter.id, isLocked: false, isFree: false, documents: "[]" } });
+  const supNo = await post(B.id, SUP, { lessonId: LB2.id, url: yt(76) });
+  check("quản trị (chỉ xem) thêm YouTube vào bài lớp B → 403, cột không đổi", supNo.status === 403 && (await lessonDb(LB2.id)).videoUrl === null, supNo.json);
+  await prisma.courseSupportGrant.create({ data: { courseId: B.id, kind: "giao_vien_mo", grantedById: T2.id, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
   const supAdd = await post(B.id, SUP, { lessonId: LB2.id, url: yt(77) });
-  check("quản trị cấp 1 thêm YouTube vào bài lớp B (của T2) → 201, cột ghi", supAdd.status === 201 && (await lessonDb(LB2.id)).videoUrl === yt(77), supAdd.json);
+  check("quản trị ĐANG HỖ TRỢ thêm YouTube vào bài lớp B (của T2) → 201, cột ghi", supAdd.status === 201 && (await lessonDb(LB2.id)).videoUrl === yt(77), supAdd.json);
   const supDel = await api("DELETE", `/api/tutor/lop/${B.id}/giao-trinh/muc`, { as: SUP, body: { lessonId: LB2.id, key: supAdd.json.item?.key } });
-  check("quản trị cấp 1 gỡ lại mục vừa thêm → 2xx, cột trống", supDel.status < 300 && (await lessonDb(LB2.id)).videoUrl === null, supDel.json);
+  check("quản trị đang hỗ trợ gỡ lại mục vừa thêm → 2xx, cột trống", supDel.status < 300 && (await lessonDb(LB2.id)).videoUrl === null, supDel.json);
   check("gia sư A vẫn không đụng được lớp B → 403", (await post(B.id, T, { lessonId: LB.id, url: yt(78) })).status === 403 && (await g(B.id, T)).status === 403);
 
   await done();

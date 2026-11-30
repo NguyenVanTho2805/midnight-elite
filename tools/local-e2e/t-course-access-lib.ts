@@ -15,54 +15,55 @@
 import {
   canDo, canMarkSession, canEditChapter, canEditAssignment, canGradeAssignment, studentNamesVisible, anonymousStudentLabel, canEditSchedule, effectiveSessionTeacher, isCoTeacherUsable, redactCourseForRole, redactContactRow,
   nextTeacherStatus, normalizeInviteEmail, normalizeSubjects, canBeInvitedAsTeacher, ROLE_LABEL, MAX_TEACHERS_PER_COURSE, isTeacherRole,
+  supportGrantCovers, isSupportGrantActive, supportGrantExpiry, normalizeSupportReason, SUPPORT_GRANT_HOURS, SUPPORT_DEFAULT_REASON,
   type CourseAction, type CourseRole, type CoTeacherUserRow, type TeacherStatus, type TeacherEvent,
 } from "@/lib/courseAccess";
 import { check, section, done } from "./h";
 
-// owner, co_teacher, subject_teacher, admin  (1 = ✔)
+// owner, co_teacher, subject_teacher, admin (= quản trị ĐANG HỖ TRỢ), quan_tri (= quản trị ở lớp người khác, chỉ xem — TACH-QUAN-DAY)  (1 = ✔)
 const MATRIX: Record<string, string> = {
-  "course.view": "1111",
-  "roster.view": "1111",
-  "roster.contact": "1001",
-  "attendance.mark.own": "1111",
-  "attendance.mark.other": "1001",
-  "session.note.own": "1111",
-  "session.add.own": "1101",
-  "session.close": "1001",
-  "session.request_close": "0110",
-  "session.reassign": "1001",
-  "content.edit.any": "1101",
-  "content.edit.own": "1111",
-  "content.delete_section": "1001",
-  "quiz.assign": "1111",
-  "grade": "1111",
-  "score.write": "1001",
-  "course.edit": "1001",
-  "course.delete": "1001",
-  "student.invite": "1001",
-  "student.decide": "1001",
-  "student.remove": "1001",
-  "invite_code.rotate": "1001",
-  "teacher.invite": "1001",
-  "teacher.remove": "1001",
-  "teacher.role": "1001",
-  "teacher.leave": "0110",
-  "schedule.add.own": "1101",
-  "schedule.edit.own": "1101",
-  "schedule.edit.other": "1001",
-  "money.view": "1001",
-  "money.edit": "1001", // HP-LOP-TRUONG: chủ lớp VÀ quản trị sửa được bảng học phí; đồng giảng / bộ môn không
-  "attendance.export": "1001",
-  "community.post": "1111",
-  "community.moderate": "1001",
+  "course.view": "11111",
+  "roster.view": "11111",
+  "roster.contact": "10010",
+  "attendance.mark.own": "11110",
+  "attendance.mark.other": "10010",
+  "session.note.own": "11110",
+  "session.add.own": "11010",
+  "session.close": "10010",
+  "session.request_close": "01100",
+  "session.reassign": "10010",
+  "content.edit.any": "11010",
+  "content.edit.own": "11110",
+  "content.delete_section": "10010",
+  "quiz.assign": "11110",
+  "grade": "11110",
+  "score.write": "10010",
+  "course.edit": "10010",
+  "course.delete": "10010",
+  "student.invite": "10010",
+  "student.decide": "10010",
+  "student.remove": "10010",
+  "invite_code.rotate": "10010",
+  "teacher.invite": "10010",
+  "teacher.remove": "10010",
+  "teacher.role": "10010",
+  "teacher.leave": "01100",
+  "schedule.add.own": "11010",
+  "schedule.edit.own": "11010",
+  "schedule.edit.other": "10010",
+  "money.view": "10010",
+  "money.edit": "10010", // HP-LOP-TRUONG: chủ lớp VÀ quản trị sửa được bảng học phí; đồng giảng / bộ môn không
+  "attendance.export": "10010",
+  "community.post": "11110",
+  "community.moderate": "10011",
 };
-const ROLES: Exclude<CourseRole, "none">[] = ["owner", "co_teacher", "subject_teacher", "admin"];
+const ROLES: Exclude<CourseRole, "none">[] = ["owner", "co_teacher", "subject_teacher", "admin", "quan_tri"];
 const ME = "u-me", OTHER = "u-other", OWNER = "u-owner";
 
 const goodUser: CoTeacherUserRow = { role: "admin", adminRole: "teacher", tutorVerified: true, banned: false, deletedAt: null };
 
 (async () => {
-  section("Ma trận 4.3: đủ 31+ hành động × 4 vai (so với bảng gõ lại độc lập)");
+  section("Ma trận 4.3: đủ 31+ hành động × 5 vai (so với bảng gõ lại độc lập)");
   check("bảng độc lập có đúng 34 hàng hành động (mục 4.3 có 31 hàng, hàng 8 / 23 gộp 2 và 3 hành động; +1 money.edit của HP-LOP-TRUONG)", Object.keys(MATRIX).length === 34, Object.keys(MATRIX).length);
   let cells = 0;
   for (const [action, row] of Object.entries(MATRIX)) {
@@ -72,7 +73,7 @@ const goodUser: CoTeacherUserRow = { role: "admin", adminRole: "teacher", tutorV
       check(`${role} × ${action} = ${want ? "✔" : "✘"}`, canDo(role, action as CourseAction) === want);
     });
   }
-  check(`đã so ${cells} ô (34 × 4)`, cells === 136);
+  check(`đã so ${cells} ô (34 × 5)`, cells === 170);
 
   section("Vai 'none' (gia sư lạ / học sinh / khách) ✘ mọi hành động");
   for (const action of Object.keys(MATRIX)) check(`none × ${action} = ✘`, canDo("none", action as CourseAction) === false);
@@ -199,7 +200,43 @@ const goodUser: CoTeacherUserRow = { role: "admin", adminRole: "teacher", tutorV
   check("subjects mục > 40 ký tự ⇒ null", normalizeSubjects(["x".repeat(41)]) === null && normalizeSubjects(["x".repeat(40)]) !== null);
   check("subjects sai kiểu ⇒ null", normalizeSubjects("Toán") === null && normalizeSubjects([1]) === null);
   check("hằng: tối đa 5 giáo viên / lớp", MAX_TEACHERS_PER_COURSE === 5);
-  check("nhãn vai tiếng Việt", ROLE_LABEL.owner === "Gia sư phụ trách" && ROLE_LABEL.co_teacher === "Đồng giảng" && ROLE_LABEL.subject_teacher === "Giáo viên bộ môn" && ROLE_LABEL.admin === "Chủ nhiệm");
+  check("nhãn vai tiếng Việt", ROLE_LABEL.owner === "Gia sư phụ trách" && ROLE_LABEL.co_teacher === "Đồng giảng" && ROLE_LABEL.subject_teacher === "Giáo viên bộ môn" && ROLE_LABEL.admin === "Quản trị đang hỗ trợ" && ROLE_LABEL.quan_tri === "Quản trị (chỉ xem)");
+
+  // TACH-QUAN-DAY (30/11/2026). Ca phá:
+  //   (j) cho quan_tri money.view / roster.contact            → hai ca "quan_tri KHÔNG có tiền / SĐT" đỏ (và ô ma trận)
+  //   (k) supportGrantCovers bỏ kiểm hết hạn / thu hồi           → ca "hết hạn ⇒ không áp" / "đã thu hồi ⇒ không áp" đỏ
+  //   (l) dòng khẩn của người A áp cho quản trị B                → ca "dòng khẩn chỉ áp cho đúng người mở" đỏ
+  //   (m) gia sư (teacher) được áp dòng mở cho đội quản trị      → ca "gia sư không bao giờ được áp" đỏ
+  //   (n) mở khẩn không cần lý do                                → ca "khẩn: lý do < 20 ký tự ⇒ lỗi" đỏ
+  section("TACH-QUAN-DAY: quản trị ở lớp người khác chỉ xem + xử lý vi phạm");
+  for (const a of ["money.view", "money.edit", "roster.contact", "score.write", "attendance.mark.own", "attendance.mark.other", "content.edit.own", "content.edit.any", "grade", "quiz.assign",
+    "course.edit", "course.delete", "student.invite", "student.decide", "student.remove", "attendance.export", "session.add.own", "schedule.add.own", "teacher.invite"] as CourseAction[]) {
+    check(`quan_tri KHÔNG có ${a}`, canDo("quan_tri", a) === false);
+  }
+  check("quan_tri xem lớp, danh sách, xử lý vi phạm", canDo("quan_tri", "course.view") && canDo("quan_tri", "roster.view") && canDo("quan_tri", "community.moderate"));
+  check("quan_tri × điểm danh ⇒ ROLE_FORBIDDEN", (() => { const r = canMarkSession("quan_tri", "adm", OTHER, false); return !r.ok && r.code === "ROLE_FORBIDDEN"; })());
+  check("quan_tri không soạn nhóm nào", !canEditChapter("quan_tri", ME, ME) && !canEditChapter("quan_tri", ME, null));
+  check("quan_tri: bản lớp bỏ cột tiền + liên hệ", (() => { const v = redactCourseForRole("quan_tri", { name: "L", price: 1, feeMode: "x", zaloGroupUrl: "z" }); return v.name === "L" && !("price" in v) && !("feeMode" in v) && !("zaloGroupUrl" in v); })());
+  check("quan_tri: dòng học viên bỏ SĐT / email", (() => { const v = redactContactRow("quan_tri", { name: "A", phone: "09", email: "a@b", parentPhone: "08" }); return v.name === "A" && !("phone" in v) && !("email" in v) && !("parentPhone" in v); })());
+  check("quan_tri thấy tên học sinh (đã thấy danh sách lớp)", studentNamesVisible("quan_tri", ME, null));
+
+  section("TACH-QUAN-DAY: quyền hỗ trợ có thời hạn (thuần)");
+  const now = new Date("2026-11-30T03:00:00Z");
+  const later = new Date(now.getTime() + 3_600_000), earlier = new Date(now.getTime() - 1000);
+  const team = { kind: "giao_vien_mo", granteeId: null, expiresAt: later, revokedAt: null };
+  const emer = { kind: "khan_cap", granteeId: "adm-A", expiresAt: later, revokedAt: null };
+  check("giáo viên mở cho đội ⇒ áp cho admin_super và admin_content", supportGrantCovers(team, "adm-A", "admin_super", now) && supportGrantCovers(team, "adm-B", "admin_content", now));
+  check("gia sư không bao giờ được áp (kể cả dòng mở cho đội)", !supportGrantCovers(team, "t-1", "teacher", now) && !supportGrantCovers(team, "s-1", null, now));
+  check("dòng khẩn chỉ áp cho đúng người mở", supportGrantCovers(emer, "adm-A", "admin_super", now) && !supportGrantCovers(emer, "adm-B", "admin_super", now));
+  check("hết hạn ⇒ không áp", !supportGrantCovers({ ...team, expiresAt: earlier }, "adm-A", "admin_super", now) && !isSupportGrantActive({ expiresAt: now, revokedAt: null }, now));
+  check("đã thu hồi ⇒ không áp", !supportGrantCovers({ ...team, revokedAt: earlier }, "adm-A", "admin_super", now));
+  check("dòng 'khẩn' mà granteeId null ⇒ không áp ai (dữ liệu hỏng thì từ chối)", !supportGrantCovers({ ...emer, granteeId: null }, "adm-A", "admin_super", now));
+  check("thời hạn: giáo viên mở 48 giờ, khẩn 24 giờ", supportGrantExpiry("giao_vien_mo", now).getTime() - now.getTime() === 48 * 3_600_000 && supportGrantExpiry("khan_cap", now).getTime() - now.getTime() === 24 * 3_600_000 && SUPPORT_GRANT_HOURS.khan_cap === 24);
+  const r1 = normalizeSupportReason("", "giao_vien_mo"), r2 = normalizeSupportReason("ngắn quá", "khan_cap"), r3 = normalizeSupportReason("  Phụ huynh khiếu nại học phí tháng 11, giáo viên không nghe máy  ", "khan_cap");
+  check("giáo viên mở: lý do rỗng ⇒ câu mặc định", r1.ok && r1.value === SUPPORT_DEFAULT_REASON);
+  check("khẩn: lý do < 20 ký tự ⇒ lỗi", !r2.ok);
+  check("khẩn: lý do đủ ⇒ giữ, bỏ khoảng trắng thừa", r3.ok && r3.value === "Phụ huynh khiếu nại học phí tháng 11, giáo viên không nghe máy");
+  check("lý do quá 500 ký tự / sai kiểu ⇒ lỗi", !normalizeSupportReason("x".repeat(501), "giao_vien_mo").ok && !normalizeSupportReason(42, "giao_vien_mo").ok);
 
   await done();
 })().catch(e => { console.error("TEST CRASH", e); process.exit(1); });

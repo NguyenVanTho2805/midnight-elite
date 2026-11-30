@@ -100,6 +100,7 @@ export function cronView(job: CronJobDef, raw: string | null | undefined, now: D
 // ── QT-02: nhật ký kiểm toán ─────────────────────────────────────────────────────────────────────
 const ACTION_LABEL: Record<string, string> = {
   "user.role_change": "Đổi vai người dùng",
+  "support_grant.open": "Mở quyền hỗ trợ vào lớp", "support_grant.revoke": "Thu hồi quyền hỗ trợ vào lớp", // TACH-QUAN-DAY
   "tutor.approve": "Duyệt hồ sơ gia sư", "tutor.reject": "Từ chối hồ sơ gia sư",
   "profile_report.lock": "Khoá hồ sơ công khai sau báo cáo", "profile_report.dismiss": "Bỏ qua báo cáo hồ sơ", "profile_lock.remove": "Mở khoá hồ sơ công khai",
   "coin_topup.request": "Yêu cầu nạp Coin", "coin_topup.approve": "Duyệt nạp Coin", "coin_topup.reject": "Từ chối nạp Coin",

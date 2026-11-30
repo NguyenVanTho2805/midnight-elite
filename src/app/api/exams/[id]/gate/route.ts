@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { PUBLIC_EXAM_CLOSED_CODE, PUBLIC_EXAM_CLOSED_MESSAGE } from "@/lib/features";
 import { closedPublicExam } from "@/lib/publicExamGate";
-import { ownsResource } from "@/lib/auth-guard";
+import { canViewOwnedResource } from "@/lib/auth-guard";
 import { isEnrollmentActive } from "@/lib/enrollment";
 import { parseDurationMinutes } from "@/lib/examGrading";
 import { hasExamPassword } from "@/lib/examPassword";
@@ -37,7 +37,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     if (!exam) return NextResponse.json({ error: "Không tìm thấy đề thi" }, { status: 404 });
     // Bản nháp chỉ quản trị / gia sư thấy; học sinh nhận 404 (không lộ tên bản nháp).
     // BU-04 rà soát: gia sư cũng là role "admin" → nháp của gia sư khác phải 404 (chỉ chủ đề hoặc quản trị trung tâm xem được), không chỉ kiểm role.
-    if (exam.isDraft && !(session.role === "admin" && ownsResource(session, exam.ownerId))) return NextResponse.json({ error: "Không tìm thấy đề thi" }, { status: 404 });
+    if (exam.isDraft && !(session.role === "admin" && canViewOwnedResource(session, exam.ownerId))) return NextResponse.json({ error: "Không tìm thấy đề thi" }, { status: 404 });
 
     // STU-001 + BU-04: chính sách HIỆU LỰC tính trên đề GỐC, lượt đếm theo CẢ NHÓM mã đề (đề công khai chưa cài → 2 lượt, đáp án khoá tới khi hết lượt/hết hạn).
     const [policy, essayCount, ownDue, held] = await Promise.all([

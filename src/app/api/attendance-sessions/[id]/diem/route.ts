@@ -4,7 +4,8 @@
 // Chỉ gia sư chủ lớp (+ quản trị theo ownsResource). Học sinh KHÔNG có đường nào đọc điểm này. Nhật ký không ghi tên hay điểm.
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, isNextResponse, ownsResource } from "@/lib/auth-guard";
+import { requirePermission, isNextResponse } from "@/lib/auth-guard";
+import { ownsCourseOrSupports } from "@/lib/courseAccessServer"; // TACH-QUAN-DAY: chủ lớp hoặc quản trị đang hỗ trợ
 import { PERMISSIONS } from "@/lib/permissions";
 import { ENROLLMENT_STATUS } from "@/lib/enrollment";
 import { logAction } from "@/lib/auditLog";
@@ -20,7 +21,7 @@ async function authorize(id: string) {
   if (!session) return { res: NextResponse.json({ error: "Không tìm thấy buổi" }, { status: 404 }) };
   const course = await prisma.course.findUnique({ where: { id: session.courseId }, select: { ownerId: true } });
   if (!course) return { res: NextResponse.json({ error: "Lớp không còn tồn tại" }, { status: 404 }) };
-  if (!ownsResource(auth, course.ownerId)) return { res: NextResponse.json({ error: "Bạn không có quyền với lớp này" }, { status: 403 }) };
+  if (!(await ownsCourseOrSupports(auth, session.courseId, course.ownerId))) return { res: NextResponse.json({ error: "Bạn không có quyền với lớp này" }, { status: 403 }) };
   return { auth, session, ownerId: course.ownerId };
 }
 

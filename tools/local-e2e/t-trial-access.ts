@@ -140,10 +140,13 @@ const days = (n: number) => new Date(Date.now() - n * D);
   await act(await cookieFor(T), eLive.id, "gia-han");
   check("gia hạn em đang thử ⇒ trialDays +7, mốc giữ", (await prisma.enrollment.findUnique({ where: { id: eLive.id } }))?.trialDays === (gl!.trialDays! + 7));
 
-  section("Xác nhận chính thức (Chủ nhiệm cũng được)");
+  section("Xác nhận chính thức (TACH-QUAN-DAY: quản trị chỉ khi đang có quyền hỗ trợ)");
   await prisma.assignmentSubmission.create({ data: { assignmentId: asg.id, userId: WAIT.id, fileUrl: "/u/x.pdf", score: 8 } });
+  const x0 = await act(await cookieFor(ADM), eWait.id, "xac-nhan");
+  check("quản trị (chỉ xem) ⇒ 403, em vẫn đang thử", x0.status === 403 && (await prisma.enrollment.findUnique({ where: { id: eWait.id } }))?.trialDays === 14, x0.status);
+  await prisma.courseSupportGrant.create({ data: { courseId: C.id, kind: "giao_vien_mo", grantedById: T.id, granteeId: null, reason: "test", expiresAt: new Date(Date.now() + 3_600_000) } });
   const x = await act(await cookieFor(ADM), eWait.id, "xac-nhan");
-  check("quản trị trung tâm ⇒ 303 ok", x.status === 303 && (x.headers.get("location") ?? "").includes("hocthu=ok"), x.headers.get("location"));
+  check("quản trị đang hỗ trợ ⇒ 303 ok", x.status === 303 && (x.headers.get("location") ?? "").includes("hocthu=ok"), x.headers.get("location"));
   const xe = await prisma.enrollment.findUnique({ where: { id: eWait.id } });
   check("trialDays null, trialConvertRequestedAt null, active", xe?.trialDays === null && xe.trialConvertRequestedAt === null && xe.status === "active", xe);
   check("điểm / bài đã nộp giữ nguyên (tình huống 11)", (await prisma.assignmentSubmission.count({ where: { userId: WAIT.id, score: 8 } })) === 1);

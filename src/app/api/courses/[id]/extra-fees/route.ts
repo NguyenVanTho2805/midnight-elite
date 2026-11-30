@@ -5,7 +5,8 @@
 // Quyền như các route lớp chị em: chủ lớp / quản trị; lớp người khác 403, không có 404.
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, isNextResponse, ownsResource } from "@/lib/auth-guard";
+import { requirePermission, isNextResponse } from "@/lib/auth-guard";
+import { ownsCourseOrSupports } from "@/lib/courseAccessServer"; // TACH-QUAN-DAY: chủ lớp hoặc quản trị đang hỗ trợ
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAction } from "@/lib/auditLog";
 import { addDaysKey, isValidDateKey, vnDateKeyOf } from "@/lib/classSessions";
@@ -17,7 +18,7 @@ async function authorize(id: string) {
   if (isNextResponse(auth)) return { res: auth as NextResponse };
   const course = await prisma.course.findUnique({ where: { id }, select: { ownerId: true } });
   if (!course) return { res: NextResponse.json({ error: "Không tìm thấy lớp" }, { status: 404 }) };
-  if (!ownsResource(auth, course.ownerId)) return { res: NextResponse.json({ error: "Bạn không có quyền với lớp này" }, { status: 403 }) };
+  if (!(await ownsCourseOrSupports(auth, id, course.ownerId))) return { res: NextResponse.json({ error: "Bạn không có quyền với lớp này" }, { status: 403 }) };
   return { auth };
 }
 

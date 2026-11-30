@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission, isNextResponse, ownsResource } from "@/lib/auth-guard";
+import { requirePermission, isNextResponse, ownsResource, canViewOwnedResource } from "@/lib/auth-guard";
 import { getSession } from "@/lib/session";
 import { attachCourseBlock } from "@/lib/examNotifyServer";
 import { PUBLIC_EXAM_CLOSED_CODE, PUBLIC_EXAM_CLOSED_MESSAGE } from "@/lib/features";
@@ -30,7 +30,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     }
     // QZ-04: bản nháp chưa phát hành chỉ quản trị / gia sư thấy; học sinh gõ đúng địa chỉ cũng nhận 404 (không lộ tên bản nháp).
     // BU-04 rà soát: gia sư cũng là role "admin" (adminRole teacher) nên chỉ kiểm role là để gia sư B đọc được nháp của gia sư A (id là slug theo tên, đoán được) → thêm ownsResource.
-    if (exam.isDraft && !(isStaff && ownsResource(session, exam.ownerId))) return NextResponse.json({ error: "Không tìm thấy đề thi" }, { status: 404 });
+    if (exam.isDraft && !(isStaff && canViewOwnedResource(session, exam.ownerId))) return NextResponse.json({ error: "Không tìm thấy đề thi" }, { status: 404 });
     // SCL-A (P2-7): đề gắn lớp chỉ người trong lớp mở được (gia sư lớp khác, học sinh lớp khác → 403). Quản trị trung tâm vẫn xem mọi đề.
     const viewBlock = await classExamViewBlock(session, exam);
     if (viewBlock) return NextResponse.json(viewBlock, { status: 403 });
