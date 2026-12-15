@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# KiN — Online Tutoring & Exam-Prep Platform
 
-## Getting Started
+KiN (formerly **Midnight Elite**) is a multi-role learning platform for Vietnamese high-school students preparing for the national graduation exam and university entrance (ĐGNL) tests. Tutors run their classes on it, students study and sit mock exams, and parents follow progress and tuition.
 
-First, run the development server:
+## Roles
+
+| Role | What they do |
+|---|---|
+| **Tutor** | Manage classes and schedules, lessons and materials, assignments, attendance, tuition and invoices |
+| **Student** | Join classes by code, follow lessons, submit assignments, sit mock exams, track scores and rankings |
+| **Parent** | View the child's progress and tuition slips through tokenized links, give enrollment consent |
+| **Admin** | Moderate content, manage tutors, students, courses, mock exams, revenue and support |
+| **Guest** | Browse courses and tutors, try public mock exams, register |
+
+## Features
+
+- Class management: schedules, attendance sessions, lesson notes, deadlines
+- Learning content: courses, chapters, lessons, document and video library
+- Mock-exam room with a question bank, math rendering (KaTeX), results and leaderboards
+- Tuition: invoices and automatic payment matching via SePay bank-transfer webhooks, wallet top-ups, tutor subscriptions
+- Community Q&A, notifications and web push, daily reminder cron jobs
+- Sign-in with email/password, Google and Facebook; email verification and password reset
+
+## Tech stack
+
+- **Framework:** Next.js 16 (App Router), React 19, TypeScript
+- **Database:** PostgreSQL with Prisma 7
+- **UI:** Tailwind CSS 4, design system built from Figma tokens
+- **Integrations:** SePay (payments), Cloudinary (media), Gmail SMTP (email), Gemini API
+- **Testing:** Playwright end-to-end suite in `tools/local-e2e/`
+- **Deployment:** Vercel, with scheduled jobs defined in `vercel.json`
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env        # then fill in the values
+npm run db:generate         # generate the Prisma client
+npm run db:push             # create the schema in your PostgreSQL database
+npm run dev                 # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Other scripts: `npm run build`, `npm run lint`, `npm run db:migrate`, `npm run db:studio`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Project structure
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+prisma/            Database schema
+src/app/           Routes, grouped by role: (admin), (student), (parent), (guest), lop-cua-toi (tutor)
+src/app/api/       REST API routes
+src/components/    UI components
+src/lib/           Business logic and helpers
+tools/local-e2e/   Playwright end-to-end tests
+docs/kin/          Product, design and planning documents (Vietnamese)
+```
 
-## Learn More
+## Development approach
 
-To learn more about Next.js, take a look at the following resources:
+The product is designed and directed by the team; much of the implementation is done with AI coding agents (Claude Code), with every change reviewed, tested end-to-end and merged through pull requests.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Team
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Nguyen Van Tho ([@NguyenVanTho2805](https://github.com/NguyenVanTho2805)) — product, UI/UX design, development — with a collaborator.
