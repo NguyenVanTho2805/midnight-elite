@@ -2,6 +2,8 @@
 
 KiN (formerly **Midnight Elite**) is a multi-role learning platform for Vietnamese high-school students preparing for the national graduation exam and university entrance (ĐGNL) tests. Tutors run their classes on it, students study and sit mock exams, and parents follow progress and tuition.
 
+**Live:** https://midnightelite-edu.com
+
 ## Roles
 
 | Role | What they do |
