@@ -1,0 +1,32 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Học sinh" as HS
+boundary "Khung hỏi bài" as UI
+control "TutorAIService" as AI
+control "Retriever" as R
+database "PostgreSQL\n+ pgvector" as DB
+participant "Gemini API" as G
+HS -> UI : Đặt câu hỏi về bài học
+UI -> AI : POST /ai/ask
+AI -> DB : Kiểm ghi danh, hạn mức, đề đang mở
+alt đang làm bài kiểm tra hoặc hết hạn mức
+  AI --> UI : Từ chối, nêu lý do
+else được phép
+  AI -> R : Tìm đoạn tài liệu của lớp
+  R -> G : Tạo embedding câu hỏi
+  R -> DB : Tìm theo vector, lọc courseId
+  R --> AI : Các đoạn liên quan + điểm giống
+  alt không đủ căn cứ
+    AI -> DB : Chuyển câu hỏi cho gia sư
+    AI --> UI : "Tài liệu lớp chưa có phần này"
+  else đủ căn cứ
+    AI -> G : Câu hỏi + đoạn tài liệu + quy tắc gợi ý
+    G --> AI : Gợi ý từng bước
+    AI -> AI : Kiểm trích dẫn hợp lệ
+    AI -> DB : Lưu hội thoại, token
+    AI --> UI : Gợi ý kèm nguồn bài học
+  end
+end
+UI --> HS : Hiện câu trả lời
+@enduml

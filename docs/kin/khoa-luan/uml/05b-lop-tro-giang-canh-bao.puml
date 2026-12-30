@@ -1,0 +1,53 @@
+@startuml
+!include _style.iuml
+hide empty methods
+hide circle
+skinparam nodesep 70
+skinparam ranksep 60
+class User {
+ id
+ name
+ role
+}
+class Course {
+ id
+ name
+}
+class Enrollment {
+ status
+}
+class Lesson {
+ id
+ title
+ type
+}
+class LessonChunk <<mới>> #DBEAFE {
+ text
+ page
+ embedding
+}
+class AIConversation <<mới>> #DBEAFE {
+ startedAt
+}
+class AIMessage <<mới>> #DBEAFE {
+ role
+ content
+ citations
+ tokenCount
+}
+class RiskAlert <<mới>> #DBEAFE {
+ level
+ reasons
+ status
+ +resolve()
+}
+User "1" -- "0..*" Enrollment
+Course "1" -- "0..*" Enrollment
+Course "1" *-- "0..*" Lesson : qua phần, chương
+Lesson "1" *-- "0..*" LessonChunk
+User "1" -- "0..*" AIConversation
+Lesson "0..1" -- "0..*" AIConversation
+AIConversation "1" *-- "1..*" AIMessage
+Course "1" -- "0..*" RiskAlert
+User "1" -- "0..*" RiskAlert : về học sinh
+@enduml

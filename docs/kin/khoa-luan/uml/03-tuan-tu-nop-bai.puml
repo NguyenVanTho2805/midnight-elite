@@ -1,0 +1,27 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Học sinh" as HS
+boundary "Phòng làm bài" as UI
+control "Submit API" as API
+control "MasteryService" as MS
+control "AlertService" as AL
+database "PostgreSQL" as DB
+HS -> UI : Nộp bài
+UI -> API : POST /exams/attempts/{id}/submit
+API -> DB : Đọc lượt làm và đáp án đúng
+API -> API : Kiểm quyền, thời hạn; chấm điểm
+API -> DB : Lưu kết quả
+API --> UI : Điểm
+UI --> HS : Hiện kết quả
+API ->> MS : Cập nhật thành thạo (bất đồng bộ)
+MS -> DB : Đọc câu trả lời và chuyên đề
+loop mỗi câu trả lời
+  MS -> MS : Cập nhật P(thành thạo)
+end
+MS -> DB : Ghi KnowledgeEvent, SkillMastery
+MS -> AL : Đánh giá rủi ro
+opt vượt ngưỡng cảnh báo
+  AL -> DB : Tạo RiskAlert cho gia sư
+end
+@enduml

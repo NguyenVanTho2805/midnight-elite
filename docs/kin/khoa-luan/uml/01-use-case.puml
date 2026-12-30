@@ -1,0 +1,36 @@
+@startuml
+!include _style.iuml
+left to right direction
+actor "Học sinh" as HS
+actor "Gia sư" as GS
+actor "Quản trị viên" as QT
+actor "Dịch vụ LLM\n(Gemini)" as LLM
+rectangle "Hệ thống KiN" {
+  usecase "Học theo lớp\n(video, tài liệu, bài tập)" as U1
+  usecase "Làm bài kiểm tra" as U2
+  usecase "Xem bản đồ kiến thức" as U3 #DBEAFE
+  usecase "Luyện tập thích ứng" as U4 #DBEAFE
+  usecase "Hỏi trợ giảng AI" as U5 #DBEAFE
+  usecase "Cập nhật mức thành thạo" as U6 #DBEAFE
+  usecase "Quản lý lớp và học liệu" as U7
+  usecase "Soạn ngân hàng câu hỏi,\ngắn chuyên đề" as U8
+  usecase "Xem cảnh báo\nhọc sinh cần giúp" as U9 #DBEAFE
+  usecase "Giao bài can thiệp" as U10 #DBEAFE
+  usecase "Duyệt gia sư,\nquản lý người dùng" as U11
+  usecase "Theo dõi chi phí\nvà chất lượng AI" as U12 #DBEAFE
+}
+HS -- U1
+HS -- U2
+HS -- U3
+HS -- U4
+HS -- U5
+GS -- U7
+GS -- U8
+GS -- U9
+QT -- U11
+QT -- U12
+U2 ..> U6 : <<include>>
+U4 ..> U6 : <<include>>
+U10 ..> U9 : <<extend>>
+U5 --- LLM
+@enduml

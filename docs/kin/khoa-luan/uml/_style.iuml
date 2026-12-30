@@ -1,0 +1,22 @@
+!pragma layout smetana
+skinparam defaultFontName Inter
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam ArrowColor #334155
+skinparam roundCorner 8
+skinparam classAttributeIconSize 0
+skinparam {
+ UsecaseBackgroundColor #F8FAFC
+ UsecaseBorderColor #334155
+ ClassBackgroundColor #F8FAFC
+ ClassBorderColor #334155
+ StateBackgroundColor #F8FAFC
+ StateBorderColor #334155
+ ActivityBackgroundColor #F8FAFC
+ ActivityBorderColor #334155
+ ComponentBackgroundColor #F8FAFC
+ ComponentBorderColor #334155
+ ParticipantBackgroundColor #F8FAFC
+ ParticipantBorderColor #334155
+}

@@ -1,0 +1,28 @@
+@startuml
+!include _style.iuml
+|Học sinh|
+start
+:Mở "Luyện tập hôm nay";
+|Hệ thống|
+if (Đã đủ dữ liệu ban đầu?) then (chưa)
+  :Tạo bài chẩn đoán ngắn;
+else (rồi)
+endif
+repeat
+  :Chọn chuyên đề yếu hoặc đến hạn ôn;
+  :Chọn câu có xác suất đúng\ngần mức mục tiêu;
+  |Học sinh|
+  :Trả lời câu hỏi;
+  |Hệ thống|
+  :Chấm ở máy chủ, ghi KnowledgeEvent;
+  :Cập nhật mức thành thạo;
+  if (Trả lời sai?) then (có)
+    :Đưa gợi ý, chưa lộ đáp án;
+  else (không)
+  endif
+repeat while (Chưa đủ số câu và chưa đạt ngưỡng?) is (tiếp tục) not (kết thúc)
+:Lưu phiên, hẹn ngày ôn lại;
+|Học sinh|
+:Xem phần đã tiến bộ và việc tiếp theo;
+stop
+@enduml

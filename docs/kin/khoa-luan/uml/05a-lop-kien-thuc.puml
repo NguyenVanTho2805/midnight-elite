@@ -1,0 +1,74 @@
+@startuml
+!include _style.iuml
+hide empty methods
+hide circle
+skinparam nodesep 70
+skinparam ranksep 60
+class User {
+ id
+ name
+ role
+}
+class QuestionCategory {
+ id
+ name
+ parentId
+}
+class QuestionBankItem {
+ text
+ difficulty
+ embedding
+}
+class ExamQuestion {
+ sourceBankItemId
+ points
+}
+class ExamAttempt {
+ startedAt
+ status
+ score
+}
+class ExamAnswer {
+ optionId
+ pointsAwarded
+}
+class SkillMastery <<mới>> #DBEAFE {
+ pMastery
+ successCount
+ failCount
+ nextReviewAt
+ modelVersion
+ +update(event)
+}
+class KnowledgeEvent <<mới>> #DBEAFE {
+ isCorrect
+ source
+ pBefore
+ pAfter
+ occurredAt
+}
+class PracticeSession <<mới>> #DBEAFE {
+ goal
+ status
+ startedAt
+ +nextItem()
+ +finish()
+}
+class PracticeItem <<mới>> #DBEAFE {
+ order
+ predictedP
+ hintLevel
+ isCorrect
+}
+QuestionCategory "1" -- "0..*" QuestionBankItem
+QuestionBankItem "0..1" -- "0..*" ExamQuestion
+User "1" -- "0..*" ExamAttempt
+ExamAttempt "1" *-- "0..*" ExamAnswer
+ExamQuestion "1" -- "0..*" ExamAnswer
+User "1" -- "0..*" SkillMastery
+QuestionCategory "1" -- "0..*" SkillMastery
+SkillMastery "1" *-- "0..*" KnowledgeEvent
+User "1" -- "0..*" PracticeSession
+PracticeSession "1" *-- "1..*" PracticeItem
+QuestionBankItem "1" -- "0..*" PracticeItem
+@enduml

@@ -1,0 +1,25 @@
+@startuml
+!include _style.iuml
+hide empty description
+[*] --> DangTao : học sinh bấm Luyện tập
+state "Đang tạo" as DangTao
+state "Chờ trả lời" as Cho
+state "Đang gợi ý" as GoiY
+state "Đã chấm câu" as Cham
+state "Tạm dừng" as Dung
+state "Hoàn thành" as Xong
+state "Hết hạn" as Het
+DangTao --> Cho : có câu phù hợp
+DangTao --> Xong : không còn câu cần luyện
+Cho --> Cham : trả lời đúng
+Cho --> GoiY : trả lời sai [còn lượt]
+GoiY --> Cho : thử lại
+Cho --> Cham : trả lời sai [hết lượt]
+Cham --> Cho : còn câu
+Cham --> Xong : đủ câu / đạt ngưỡng
+Cho --> Dung : thoát
+Dung --> Cho : mở lại
+Dung --> Het : quá 24 giờ
+Xong --> [*]
+Het --> [*]
+@enduml

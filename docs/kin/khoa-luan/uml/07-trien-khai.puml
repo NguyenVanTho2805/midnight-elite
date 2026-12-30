@@ -1,0 +1,38 @@
+@startuml
+!include _style.iuml
+node "Thiết bị người dùng" {
+  [Trình duyệt / PWA] as B
+}
+node "Vercel" {
+  [Giao diện Next.js] as W
+  [API Routes] as A
+  package "Mô-đun mới" #DBEAFE {
+    [Mastery và chọn bài] as M
+    [Trợ giảng AI] as T
+    [Cảnh báo sớm] as C
+  }
+  [Cron hằng ngày] as J
+}
+node "Neon" {
+  database "PostgreSQL\n+ pgvector" as D
+}
+cloud "Gemini API" as G
+cloud "Cloudinary" as F
+cloud "YouTube" as Y
+node "Máy nghiên cứu (offline)" {
+  [Notebook Python\nhuấn luyện, đánh giá] as N
+}
+B --> W : HTTPS
+W --> A
+A --> M
+A --> T
+J --> C
+A --> D
+M --> D
+T --> D
+C --> D
+T --> G : HTTPS
+A --> F
+B --> Y : video nhúng
+N ..> M : tham số mô hình (JSON)
+@enduml
